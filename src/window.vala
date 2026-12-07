@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity;
 using Singularity.Widgets;
 
@@ -11,7 +11,7 @@ namespace Singularity.Apps {
         private int wizard_count;
         private int current = 0;
 
-        private Gtk.Stack stack;
+        private Sit.Stack stack;
         private StepIsland island;
 
         private string[] languages = {
@@ -41,8 +41,8 @@ namespace Singularity.Apps {
         private string[] all_disk_dev = {};
         private string[] all_disk_icons = {};
         private bool make_key = false;
-        private Gtk.Button[] disk_btns = {};
-        private Gtk.Image[] disk_checks = {};
+        private Sit.Button[] disk_btns = {};
+        private Sit.Image[] disk_checks = {};
         private Label disk_warning;
 
         private EntryRow name_row;
@@ -76,7 +76,7 @@ namespace Singularity.Apps {
             "A bad update can never leave the system unbootable."
         };
 
-        public InstallerWindow (Gtk.Application app, string mode) {
+        public InstallerWindow (Sit.Application app, string mode) {
             base (app);
             this.mode = mode;
             if (mode == "key") {
@@ -161,7 +161,7 @@ namespace Singularity.Apps {
         private string vendor_icon_name () {
             string? logo = os_release ("LOGO");
             string? id = os_release ("ID");
-            var theme = Gtk.IconTheme.get_for_display (Gdk.Display.get_default ());
+            var theme = Sit.IconTheme.get_for_display (Gdk.Display.get_default ());
             if (logo != null && logo != "" && theme.has_icon (logo)) return logo;
             if (id != null && id != "" && theme.has_icon (id)) return id;
             if (theme.has_icon ("emblem-singularity")) return "emblem-singularity";
@@ -182,7 +182,7 @@ namespace Singularity.Apps {
 
 
         private void build_ui () {
-            stack = new Gtk.Stack ();
+            stack = new Sit.Stack ();
             stack.hexpand = true;
             stack.vexpand = true;
             stack.transition_type = StackTransitionType.SLIDE_LEFT_RIGHT;
@@ -199,7 +199,7 @@ namespace Singularity.Apps {
                 stack.add_named (build_page (name), name);
             }
 
-            var overlay = new Gtk.Overlay ();
+            var overlay = new Sit.Overlay ();
             overlay.set_child (stack);
 
             var close = new Singularity.Widgets.IconButton ("window-close-symbolic", "Close");
@@ -215,7 +215,7 @@ namespace Singularity.Apps {
             set_content (overlay);
         }
 
-        private Gtk.Widget build_page (string name) {
+        private Sit.Widget build_page (string name) {
             switch (name) {
                 case "welcome":  return page_welcome ();
                 case "keyboard": return page_keyboard ();
@@ -229,7 +229,7 @@ namespace Singularity.Apps {
             }
         }
 
-        private Gtk.Widget shell_page (Gtk.Box col, bool center) {
+        private Sit.Widget shell_page (Sit.Box col, bool center) {
             col.margin_top = 48;
             col.margin_bottom = 120;
             col.margin_start = 16;
@@ -244,7 +244,7 @@ namespace Singularity.Apps {
             return scroll;
         }
 
-        private Gtk.Box page_header (string title, string subtitle) {
+        private Sit.Box page_header (string title, string subtitle) {
             var box = new Box (Orientation.VERTICAL, 6);
             box.halign = Align.CENTER;
             box.margin_bottom = 6;
@@ -264,7 +264,7 @@ namespace Singularity.Apps {
         }
 
 
-        private Gtk.Widget page_welcome () {
+        private Sit.Widget page_welcome () {
             var col = new Box (Orientation.VERTICAL, 18);
 
             var logo = new Image.from_icon_name (vendor_icon_name ());
@@ -311,7 +311,7 @@ namespace Singularity.Apps {
             return shell_page (col, true);
         }
 
-        private Gtk.Widget page_keyboard () {
+        private Sit.Widget page_keyboard () {
             var col = new Box (Orientation.VERTICAL, 16);
             col.append (page_header ("Keyboard layout",
                 "Pick your layout, grouped by language, and try it in the test field."));
@@ -333,7 +333,7 @@ namespace Singularity.Apps {
             kbd_list = list;
             preselect_keyboard ();
             g.add_row (list);
-            var wrap = list.get_parent () as Gtk.ListBoxRow;
+            var wrap = list.get_parent () as Sit.ListBoxRow;
             if (wrap != null) { wrap.activatable = false; wrap.selectable = false; }
 
             var test_row = new EntryRow ("Test area");
@@ -369,7 +369,7 @@ namespace Singularity.Apps {
             refresh_island ();
         }
 
-        private Gtk.Widget page_disk () {
+        private Sit.Widget page_disk () {
             var col = new Box (Orientation.VERTICAL, 18);
             if (make_key) {
                 col.append (page_header ("Choose the drive for your Sinty Key",
@@ -415,7 +415,7 @@ namespace Singularity.Apps {
             return shell_page (col, false);
         }
 
-        private Gtk.Widget make_disk_card (int i) {
+        private Sit.Widget make_disk_card (int i) {
             var btn = new Button ();
             btn.add_css_class ("disk-card");
             btn.set_size_request (170, 170);
@@ -481,7 +481,7 @@ namespace Singularity.Apps {
             refresh_island ();
         }
 
-        private Gtk.Widget page_theme () {
+        private Sit.Widget page_theme () {
             var col = new Box (Orientation.VERTICAL, 18);
             col.append (page_header ("Choose your look",
                 "Dual keeps a dark shell around light apps. Pick what fits, you can change it later in Settings."));
@@ -504,7 +504,7 @@ namespace Singularity.Apps {
             return shell_page (col, true);
         }
 
-        private Gtk.Widget make_theme_card (int i, string tok, string label) {
+        private Sit.Widget make_theme_card (int i, string tok, string label) {
             var btn = new Button ();
             btn.add_css_class ("disk-card");
             btn.set_size_request (210, 190);
@@ -559,7 +559,7 @@ namespace Singularity.Apps {
             refresh_island ();
         }
 
-        private Gtk.Widget page_account () {
+        private Sit.Widget page_account () {
             var col = new Box (Orientation.VERTICAL, 18);
             col.append (page_header ("Create your account",
                 "This is the user you will sign in with."));
@@ -605,7 +605,7 @@ namespace Singularity.Apps {
             return shell_page (col, false);
         }
 
-        private Gtk.Widget? build_avatar_picker () {
+        private Sit.Widget? build_avatar_picker () {
             string dir = "/usr/share/singularity/avatars";
             var ids = new Gee.ArrayList<string> ();
             try {
@@ -673,17 +673,17 @@ namespace Singularity.Apps {
         }
 
         private void pick_custom_avatar () {
-            var dialog = new Gtk.FileDialog ();
+            var dialog = new Sit.FileDialog ();
             dialog.title = "Choose Picture";
-            var filter = new Gtk.FileFilter ();
+            var filter = new Sit.FileFilter ();
             filter.name = "Images";
             filter.add_mime_type ("image/png");
             filter.add_mime_type ("image/jpeg");
             filter.add_mime_type ("image/webp");
-            var filters = new GLib.ListStore (typeof (Gtk.FileFilter));
+            var filters = new GLib.ListStore (typeof (Sit.FileFilter));
             filters.append (filter);
             dialog.filters = filters;
-            var win = this.get_root () as Gtk.Window;
+            var win = this.get_root () as Sit.Window;
             dialog.open.begin (win, null, (obj, res) => {
                 try {
                     var file = dialog.open.end (res);
@@ -759,7 +759,7 @@ namespace Singularity.Apps {
             refresh_island ();
         }
 
-        private Gtk.Widget page_summary () {
+        private Sit.Widget page_summary () {
             var col = new Box (Orientation.VERTICAL, 18);
             col.append (page_header ("Review",
                 "Confirm everything is right, then continue."));
@@ -812,12 +812,12 @@ namespace Singularity.Apps {
         }
 
         private string icon_or (string[] candidates, string fallback) {
-            var t = Gtk.IconTheme.get_for_display (Gdk.Display.get_default ());
+            var t = Sit.IconTheme.get_for_display (Gdk.Display.get_default ());
             foreach (var c in candidates) if (t.has_icon (c)) return c;
             return fallback;
         }
 
-        private Gtk.Widget page_install () {
+        private Sit.Widget page_install () {
             var col = new Box (Orientation.VERTICAL, 22);
             col.margin_start = 16;
             col.margin_end = 16;
@@ -844,7 +844,7 @@ namespace Singularity.Apps {
             return clamp;
         }
 
-        private Gtk.Widget page_done () {
+        private Sit.Widget page_done () {
             var page = new Singularity.Widgets.StatusPage ();
             page.icon_name = "object-select-symbolic";
             if (mode == "oobe") {
@@ -892,7 +892,7 @@ namespace Singularity.Apps {
             return page;
         }
 
-        private Gtk.Widget security_key_box () {
+        private Sit.Widget security_key_box () {
             var box = new Box (Orientation.VERTICAL, 6);
             box.margin_top = 12;
             box.halign = Align.CENTER;
@@ -920,7 +920,7 @@ namespace Singularity.Apps {
             return box;
         }
 
-        private Gtk.Widget bring_home_box () {
+        private Sit.Widget bring_home_box () {
             var box = new Box (Orientation.VERTICAL, 6);
             box.margin_top = 12;
             box.halign = Align.CENTER;

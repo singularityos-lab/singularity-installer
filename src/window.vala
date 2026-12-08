@@ -71,9 +71,8 @@ namespace Singularity.Apps {
         private uint tick_id = 0;
         private uint hint_id = 0;
         private string[] hints = {
-            "Sinty OS boots from an immutable, verified root.",
-            "The desktop is built in-house on GTK4 and labwc.",
-            "A bad update can never leave the system unbootable."
+            "The system image is read-only and verified at every boot.",
+            "A failed update boots the previous system."
         };
 
         public InstallerWindow (Sit.Application app, string mode) {
@@ -274,8 +273,8 @@ namespace Singularity.Apps {
             col.append (logo);
 
             string sub = mode == "oobe"
-                ? "Let's get this computer ready for you. It only takes a moment."
-                : "This assistant installs the system on this computer or on a Sinty Key.";
+                ? "Language, keyboard, account and appearance."
+                : "Install on this computer or on a Sinty Key.";
             col.append (page_header ("Welcome to " + os_name (), sub));
 
             var g = new PreferencesGroup ();
@@ -314,7 +313,7 @@ namespace Singularity.Apps {
         private Sit.Widget page_keyboard () {
             var col = new Box (Orientation.VERTICAL, 16);
             col.append (page_header ("Keyboard layout",
-                "Pick your layout, grouped by language, and try it in the test field."));
+                "Grouped by language. Try it in the test field."));
 
             var g = new PreferencesGroup ();
 
@@ -373,10 +372,10 @@ namespace Singularity.Apps {
             var col = new Box (Orientation.VERTICAL, 18);
             if (make_key) {
                 col.append (page_header ("Choose the drive for your Sinty Key",
-                    "The Key carries the whole system and your encrypted files, and starts on any computer with your PIN. The drive you choose will be completely erased."));
+                    "The Key holds the system and your encrypted files, and starts any computer with your PIN. Erases the drive."));
             } else {
                 col.append (page_header ("Where to install",
-                    "Sinty OS installs a verified, read-only system image and uses the entire disk. The disk you choose will be completely erased."));
+                    "A verified, read-only system image on the entire disk. Erases the disk."));
             }
 
             var fb = new FlowBox ();
@@ -393,14 +392,14 @@ namespace Singularity.Apps {
                 var empty = new Singularity.Widgets.StatusPage ();
                 empty.icon_name = "drive-removable-media-symbolic";
                 empty.title = "No USB drive found";
-                empty.description = "Connect the USB drive that will become your Sinty Key, then choose A Sinty Key again on the first page.";
+                empty.description = "Connect a USB drive, then choose A Sinty Key again on the first page.";
                 empty.vexpand = true;
                 col.append (empty);
             } else if (disk_name.length == 0) {
                 var empty = new Singularity.Widgets.StatusPage ();
                 empty.icon_name = "drive-harddisk-symbolic";
                 empty.title = "No disk found";
-                empty.description = "This computer has no internal disk Sinty OS can install on. Check that the disk is connected and enabled in the firmware settings, then start the installer again.";
+                empty.description = "Check that the disk is connected and enabled in the firmware settings, then restart the installer.";
                 empty.vexpand = true;
                 col.append (empty);
             }
@@ -476,7 +475,7 @@ namespace Singularity.Apps {
                 else disk_btns[i].remove_css_class ("selected");
                 disk_checks[i].visible = (i == idx);
             }
-            disk_warning.label = "All data on %s will be permanently erased.".printf (disk_name[idx]);
+            disk_warning.label = "Erases all data on %s.".printf (disk_name[idx]);
             disk_warning.visible = true;
             refresh_island ();
         }
@@ -484,7 +483,7 @@ namespace Singularity.Apps {
         private Sit.Widget page_theme () {
             var col = new Box (Orientation.VERTICAL, 18);
             col.append (page_header ("Choose your look",
-                "Dual keeps a dark shell around light apps. Pick what fits, you can change it later in Settings."));
+                "Dual pairs a dark shell with light apps. Changeable later in Settings."));
 
             var fb = new FlowBox ();
             fb.selection_mode = SelectionMode.NONE;
@@ -562,7 +561,7 @@ namespace Singularity.Apps {
         private Sit.Widget page_account () {
             var col = new Box (Orientation.VERTICAL, 18);
             col.append (page_header ("Create your account",
-                "This is the user you will sign in with."));
+                ""));
 
             bool pin = Singularity.Runtime.is_sinty_os ();
             account_group = new PreferencesGroup ("Account", "");
@@ -753,7 +752,7 @@ namespace Singularity.Apps {
             else if (Singularity.Runtime.is_sinty_os () && !has_tpm () && pass_row.text.length > 0 && pass_row.text.length < 12)
                 account_group.description = "No TPM 2.0 on this device: use a passphrase of at least 12 characters.";
             else if (Singularity.Runtime.is_sinty_os () && !has_tpm ())
-                account_group.description = "No TPM 2.0: your login will use this passphrase (12+ characters).";
+                account_group.description = "No TPM 2.0: you sign in with this passphrase (12+ characters).";
             else
                 account_group.description = "";
             refresh_island ();
@@ -762,12 +761,12 @@ namespace Singularity.Apps {
         private Sit.Widget page_summary () {
             var col = new Box (Orientation.VERTICAL, 18);
             col.append (page_header ("Review",
-                "Confirm everything is right, then continue."));
+                ""));
 
             summary_group = new PreferencesGroup ();
             col.append (summary_group);
 
-            var note = new Label ("This is a demo: it runs a simulation and changes nothing on this machine.");
+            var note = new Label ("Demo mode: a simulation that changes nothing.");
             note.add_css_class ("dim-label");
             note.add_css_class ("caption");
             note.wrap = true;
@@ -850,10 +849,10 @@ namespace Singularity.Apps {
             if (mode == "oobe") {
                 string user = user_row != null ? user_row.text.strip () : "";
                 page.title = user != "" ? "You're all set, %s".printf (user) : "You're all set";
-                page.description = "Your account is ready. Enjoy your new system.";
+                page.description = "";
             } else {
                 page.title = os_name () + " is ready";
-                page.description = "Installation finished. Restart and remove the install media to boot into your new system.";
+                page.description = "Restart and remove the install media.";
             }
 
             var actions = new Box (Orientation.HORIZONTAL, 10);
@@ -876,7 +875,7 @@ namespace Singularity.Apps {
                 var rlabel = new Label (rec);
                 rlabel.add_css_class ("title-2");
                 rlabel.selectable = true;
-                var rnote = new Label ("Write it down. It is the only way back to your data if you forget your " + secret_name () + ".");
+                var rnote = new Label ("Write it down. It is the only way to your data without your " + secret_name () + ".");
                 rnote.add_css_class ("dim-label");
                 rnote.wrap = true;
                 rnote.justify = Justification.CENTER;
@@ -898,7 +897,7 @@ namespace Singularity.Apps {
             box.halign = Align.CENTER;
             var title = new Label ("Security key");
             title.add_css_class ("title-3");
-            var note = new Label ("With a FIDO2 security key your account opens only when the key is touched, together with your " + secret_name () + ". You can add a spare later in Settings.");
+            var note = new Label ("With a FIDO2 security key, signing in requires a touch on the key and your " + secret_name () + ". Add a spare later in Settings.");
             note.add_css_class ("dim-label");
             note.wrap = true;
             note.max_width_chars = 60;
@@ -926,7 +925,7 @@ namespace Singularity.Apps {
             box.halign = Align.CENTER;
             var title = new Label ("Bring your home");
             title.add_css_class ("title-3");
-            var note = new Label ("Plug in the Sinty Key that holds your home and enter its PIN. Your files and settings are copied into this account and every file is checked.");
+            var note = new Label ("Insert the Sinty Key with your home and enter its PIN. Files and settings are copied here and verified.");
             note.add_css_class ("dim-label");
             note.wrap = true;
             note.max_width_chars = 60;
@@ -964,7 +963,7 @@ namespace Singularity.Apps {
                     new Variant ("(ss)", KEYD, "Present"), new VariantType ("(v)"), DBusCallFlags.NONE, -1);
                 var present = reply.get_child_value (0).get_variant ();
                 if (present.n_children () == 0) {
-                    status.label = "Plug in your Sinty Key, then try again.";
+                    status.label = "Insert your Sinty Key and try again.";
                     go.sensitive = true;
                     return;
                 }
@@ -982,7 +981,7 @@ namespace Singularity.Apps {
                 yield bus.call (KEYD, KEYD_PATH, KEYD, "MoveHome", new Variant ("(sss)", root, user, "from-key"),
                     null, DBusCallFlags.NONE, int.MAX);
                 yield bus.call (KEYD, KEYD_PATH, KEYD, "Lock", new Variant ("(s)", root), null, DBusCallFlags.NONE, -1);
-                status.label = "Your home is here. It stays on the Key too, until you delete it there from Settings.";
+                status.label = "Home copied. The Key keeps its copy until you delete it in Settings.";
                 pin.visible = false;
                 go.visible = false;
             } catch (Error e) {
@@ -995,18 +994,18 @@ namespace Singularity.Apps {
 
         private static string security_key_message (string output) {
             string[] codes = {
-                "security-key-absent", "Plug in the security key, then try again.",
-                "security-key-untouched", "The security key was not touched in time.",
-                "security-key-pin-required", "This security key has its own PIN. Enter it too.",
-                "security-key-pin-invalid", "The PIN of the security key is not correct.",
-                "security-key-pin-blocked", "The PIN of the security key is blocked.",
-                "security-key-unsupported", "This security key cannot keep a secret for the computer.",
-                "security-key-exists", "This security key is already added."
+                "security-key-absent", "Insert the security key and try again.",
+                "security-key-untouched", "Security key not touched in time.",
+                "security-key-pin-required", "This security key has a PIN. Enter it too.",
+                "security-key-pin-invalid", "Wrong security key PIN.",
+                "security-key-pin-blocked", "The security key PIN is blocked.",
+                "security-key-unsupported", "This security key does not support the hmac-secret extension.",
+                "security-key-exists", "This security key is already registered."
             };
             for (int i = 0; i < codes.length; i += 2) {
                 if (codes[i] in output) return codes[i + 1];
             }
-            return "The security key could not be added.";
+            return "Couldn't add the security key.";
         }
 
         private async void add_security_key (Button add, PasswordRow key_pin, Label status) {
@@ -1014,14 +1013,14 @@ namespace Singularity.Apps {
             if (pw == null) return;
             add.sensitive = false;
             status.visible = true;
-            status.label = "Plug in the security key and touch it when it blinks, up to two times…";
+            status.label = "Insert the security key and touch it when it blinks, up to twice…";
             try {
                 var launcher = new GLib.SubprocessLauncher (SubprocessFlags.STDIN_PIPE | SubprocessFlags.STDERR_PIPE);
                 var proc = launcher.spawnv ({ "/usr/bin/sintykey", "add-security-key", "--uid", ((uint) pw.pw_uid).to_string (), "--name", "Security Key" });
                 string? err;
                 yield proc.communicate_utf8_async (pass_row.text + "\n" + key_pin.text + "\n", null, null, out err);
                 if (proc.get_if_exited () && proc.get_exit_status () == 0) {
-                    status.label = "The security key was added.";
+                    status.label = "Security key added.";
                     key_pin.visible = false;
                     add.visible = false;
                     return;

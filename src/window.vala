@@ -160,7 +160,7 @@ namespace Singularity.Apps {
         private string vendor_icon_name () {
             string? logo = os_release ("LOGO");
             string? id = os_release ("ID");
-            var theme = Sit.IconTheme.get_for_display (Gdk.Display.get_default ());
+            var theme = Sit.IconTheme.get_for_display (Sit.Display.get_default ());
             if (logo != null && logo != "" && theme.has_icon (logo)) return logo;
             if (id != null && id != "" && theme.has_icon (id)) return id;
             if (theme.has_icon ("emblem-singularity")) return "emblem-singularity";
@@ -811,7 +811,7 @@ namespace Singularity.Apps {
         }
 
         private string icon_or (string[] candidates, string fallback) {
-            var t = Sit.IconTheme.get_for_display (Gdk.Display.get_default ());
+            var t = Sit.IconTheme.get_for_display (Sit.Display.get_default ());
             foreach (var c in candidates) if (t.has_icon (c)) return c;
             return fallback;
         }
@@ -1302,7 +1302,7 @@ namespace Singularity.Apps {
                 string backing = read_first_line ("/sys/block/" + name + "/loop/backing_file");
                 if (backing == "") return;
                 string? dev = device_of_path (backing, sources);
-                if (dev != null) collect_disks (Path.get_basename (dev), sources, disks, depth + 1);
+                if (dev != null) collect_disks (GLib.Path.get_basename (dev), sources, disks, depth + 1);
                 return;
             }
             try {
@@ -1318,7 +1318,7 @@ namespace Singularity.Apps {
             if (FileUtils.test (sys + "/partition", FileTest.EXISTS)) {
                 try {
                     string real = FileUtils.read_link (sys);
-                    disks.add (Path.get_basename (Path.get_dirname (Path.build_filename ("/sys/class/block", real))));
+                    disks.add (GLib.Path.get_basename (GLib.Path.get_dirname (GLib.Path.build_filename ("/sys/class/block", real))));
                 } catch (Error e) { }
             } else {
                 disks.add (name);
@@ -1331,7 +1331,7 @@ namespace Singularity.Apps {
             foreach (var entry in sources) {
                 string dev = entry.split ("\t", 2)[1];
                 if (!dev.has_prefix ("/dev/")) continue;
-                collect_disks (Path.get_basename (dev), sources, disks, 0);
+                collect_disks (GLib.Path.get_basename (dev), sources, disks, 0);
             }
             return disks;
         }

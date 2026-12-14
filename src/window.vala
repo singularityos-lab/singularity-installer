@@ -1430,37 +1430,72 @@ namespace Singularity.Apps {
                 var proc = new Subprocess (
                     SubprocessFlags.STDOUT_PIPE | SubprocessFlags.STDERR_MERGE,
                     "atom-install", make_key ? "--key" : disk_dev[sel_disk], make_key ? disk_dev[sel_disk] : null, null);
-                proc.communicate_utf8_async.begin (null, null, (o, r) => {
-                    bool ok = false;
-                    string? output = null;
-                    try {
-                        proc.communicate_utf8_async.end (r, out output, null);
-                        ok = proc.get_successful ();
-                    } catch (Error e) {
-                        output = e.message;
-                    }
-                    if (tick_id != 0) { Source.remove (tick_id); tick_id = 0; }
-                    if (ok) {
-                        ring.fraction = 1.0;
-                        ring.label = "100%";
-                        install_status.label = "Finishing up";
-                        Timeout.add (700, () => { go_to (seq.length - 1); return false; });
-                    } else {
-                        stop_timers ();
-                        install_status.label = "Installation failed";
-                        string detail = output != null ? output.strip () : "";
-                        if (detail != "") {
-                            install_hint.label = detail;
-                            warning ("atom-install failed: %s", detail);
-                        }
-                    }
-                });
+                var reader = new DataInputStream (proc.get_stdout_pipe ());
+                var detail = new StringBuilder ();
+                read_install_output (proc, reader, detail);
             } catch (Error e) {
                 if (tick_id != 0) { Source.remove (tick_id); tick_id = 0; }
                 stop_timers ();
                 install_status.label = "Installation failed";
                 install_hint.label = e.message;
                 warning ("atom-install: %s", e.message);
+            }
+        }
+
+        private void read_install_output (Subprocess proc, DataInputStream reader, StringBuilder detail) {
+            reader.read_line_utf8_async.begin (Priority.DEFAULT, null, (o, r) => {
+                string? line = null;
+                try {
+                    line = reader.read_line_utf8_async.end (r);
+                } catch (Error e) {
+                    detail.append (e.message);
+                }
+                if (line != null) {
+                    install_output_line (line.strip (), detail);
+                    read_install_output (proc, reader, detail);
+                    return;
+                }
+                proc.wait_async.begin (null, (wo, wr) => {
+                    bool ok = false;
+                    try {
+                        proc.wait_async.end (wr);
+                        ok = proc.get_successful ();
+                    } catch (Error e) {
+                        detail.append (e.message);
+                    }
+                    install_finished (ok, detail.str.strip ());
+                });
+            });
+        }
+
+        private void install_output_line (string line, StringBuilder detail) {
+            if (line.has_prefix ("progress ")) {
+                int percent = int.parse (line.substring (9));
+                if (tick_id != 0) { Source.remove (tick_id); tick_id = 0; }
+                progress = 0.05 + 0.9 * (percent.clamp (0, 100) / 100.0);
+                ring.fraction = progress;
+                ring.label = "%d%%".printf ((int) (progress * 100));
+                return;
+            }
+            if (line == "") return;
+            if (detail.len > 0) detail.append_c ('\n');
+            detail.append (line);
+        }
+
+        private void install_finished (bool ok, string detail) {
+            if (tick_id != 0) { Source.remove (tick_id); tick_id = 0; }
+            if (ok) {
+                ring.fraction = 1.0;
+                ring.label = "100%";
+                install_status.label = "Finishing up";
+                Timeout.add (700, () => { go_to (seq.length - 1); return false; });
+                return;
+            }
+            stop_timers ();
+            install_status.label = "Installation failed";
+            if (detail != "") {
+                install_hint.label = detail;
+                warning ("atom-install failed: %s", detail);
             }
         }
 

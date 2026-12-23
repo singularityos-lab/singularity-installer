@@ -1,0 +1,160 @@
+package main
+
+import linux
+import sinty
+import sinty.collections as col
+import sit.gio as gio
+import std.text
+import texts
+
+/// A disk the system can be installed on.
+struct Disk implements col.Cloner<Disk> {
+    Name String
+    Size String
+    Device String
+    Icon String
+
+    fn Clone(self) Disk {
+        Disk {
+            Name = text.Copy(self.Name)
+            Size = text.Copy(self.Size)
+            Device = text.Copy(self.Device)
+            Icon = text.Copy(self.Icon)
+        }
+    }
+}
+
+fn newDisk(name String, size String, device String, icon String) Disk {
+    Disk { Name = text.Copy(name) Size = text.Copy(size) Device = text.Copy(device) Icon = text.Copy(icon) }
+}
+
+/// Lists the disks shown by a simulation.
+fn DemoDisks() col.Vec<Disk> {
+    var disks = col.NewVec<Disk>()
+    disks.Push(newDisk("Samsung SSD 980 PRO", "512 GB", "/dev/nvme0n1", "drive-harddisk-solidstate"))
+    disks.Push(newDisk("WDC WD10EZEX", "1.0 TB", "/dev/sda", "drive-harddisk"))
+    disks.Push(newDisk("SanDisk Ultra USB", "32 GB", "/dev/sdb", "drive-removable-media-usb"))
+    disks
+}
+
+/// Lists the disks of this computer that hold nothing in use.
+fn LoadDisks() col.Vec<Disk> {
+    var disks = col.NewVec<Disk>()
+    const busy = disksInUse()
+    const names = sinty.FolderNames("/sys/block")
+    var index = 0
+    while index < names.Len() {
+        const device = names.At(index)
+        index += 1
+        if skippedDevice(device) || busy.Contains(device) continue
+        const base = "/sys/block/" + device
+        const sectors = texts.ParseUnsigned(readFirstLine(base + "/size"), 10, 63) else { continue }
+        if sectors == 0 continue
+        const model = readFirstLine(base + "/device/model")
+        const rotational = readFirstLine(base + "/queue/rotational")
+        const removable = readFirstLine(base + "/removable")
+        disks.Push(newDisk(if model != "" { text.Copy(model) } else { text.Copy(device) }, gio.FormatSize(sectors * 512),
+            "/dev/" + device, diskIcon(removable, rotational)))
+    }
+    disks
+}
+
+fn diskIcon(removable String, rotational String) String {
+    if removable == "1" return "drive-removable-media-usb"
+    if rotational == "0" return "drive-harddisk-solidstate"
+    "drive-harddisk"
+}
+
+fn skippedDevice(name String) bool {
+    for prefix in ["loop", "ram", "sr", "zram", "dm-", "md"] {
+        if text.StartsWith(name, prefix) return true
+    }
+    false
+}
+
+fn readFirstLine(path String) String {
+    const content = gio.ReadTextFile(path, 1048576) else { return "" }
+    gio.StrStrip(texts.Split(content, 10).At(0))
+}
+
+struct mountSource {
+    point String
+    source String
+}
+
+/// Reads the mount points of /proc/self/mountinfo with the sources they show.
+fn mountSources(content String) col.Vec<mountSource> {
+    var sources = col.NewVec<mountSource>()
+    const lines = texts.Split(content, 10)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        const separator = text.Find(line, " - ") else { continue }
+        const head = texts.Split(texts.Slice(line, 0, separator), 32)
+        const tail = texts.Split(texts.Slice(line, separator + 3, text.ByteLen(line)), 32)
+        if head.Len() < 5 || tail.Len() < 2 continue
+        sources.Push(mountSource { point = head.At(4) source = tail.At(1) })
+    }
+    sources
+}
+
+/// Finds the device that holds a path: the source of the deepest mount above it.
+fn deviceOfPath(path String, sources col.Vec<mountSource>) Option<String> {
+    var best = ""
+    var device Option<String> = .None
+    sources.Each(fn(index i32, entry mountSource) void capture(path, &best, &device) {
+        discard index
+        const folder = if entry.point == "/" { "/" } else { entry.point + "/" }
+        const under = text.Equal(path, entry.point) || text.StartsWith(path, folder)
+        if under && text.ByteLen(entry.point) >= text.ByteLen(best) && text.StartsWith(entry.source, "/dev/") {
+            best = text.Copy(entry.point)
+            device = .Some(text.Copy(entry.source))
+        }
+    })
+    device
+}
+
+fn addDisk(&disks texts.List, name String) void {
+    if !disks.Contains(name) { disks.Append(text.Copy(name)) }
+}
+
+fn collectDisks(name String, sources col.Vec<mountSource>, &disks texts.List, depth i32) void {
+    if depth > 8 return
+    const path = "/sys/class/block/" + name
+    if text.StartsWith(name, "loop") {
+        const backing = readFirstLine("/sys/block/" + name + "/loop/backing_file")
+        if backing == "" return
+        const device = deviceOfPath(backing, sources) else { return }
+        collectDisks(gio.PathBasename(device), sources, &disks, depth + 1)
+        return
+    }
+    const below = sinty.FolderNames(path + "/slaves")
+    var index = 0
+    while index < below.Len() {
+        collectDisks(below.At(index), sources, &disks, depth + 1)
+        index += 1
+    }
+    if below.Len() > 0 return
+    if !gio.FileTest(path + "/partition", gio.FileTestExists()) {
+        addDisk(&disks, name)
+        return
+    }
+    const target = linux.ReadLink(path) else { return }
+    addDisk(&disks, gio.PathBasename(gio.PathDirname(gio.BuildFilename("/sys/class/block", target))))
+}
+
+fn disksInUse() texts.List {
+    var disks = texts.NewList()
+    const mounts = gio.ReadTextFile("/proc/self/mountinfo", 16777216) else { return disks }
+    const sources = mountSources(mounts)
+    var index = 0
+    while index < sources.Len() {
+        var source = ""
+        sources.Visit(index, fn(entry mountSource) void capture(&source) { source = text.Copy(entry.source) })
+        index += 1
+        if !text.StartsWith(source, "/dev/") continue
+        collectDisks(gio.PathBasename(source), sources, &disks, 0)
+    }
+    disks
+}

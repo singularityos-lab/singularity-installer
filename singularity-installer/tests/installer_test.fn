@@ -1,0 +1,63 @@
+package main
+
+import sinty.collections as col
+import std.text
+import texts
+
+test "the command line chooses the mode and hides it from the application" {
+    const arguments = listOf(["singularity-installer", "--oobe", "extra"])
+    expect(modeOf(arguments) == "oobe")
+    expect(withoutModes(arguments).Len() == 2)
+    expect(modeOf(listOf(["singularity-installer", "--key"])) == "key")
+    expect(modeOf(listOf(["singularity-installer"])) == "install")
+}
+
+test "a language brings its locale, layout and time zone" {
+    const zones = timezonesOf("# comment\nIT\t+4154+01229\tEurope/Rome\nDE\t+5230+01322\tEurope/Berlin\tmost\n")
+    expect(zones.Len() == 3)
+    expect(zones.At(0) == "UTC")
+    expect(zones.At(1) == "Europe/Berlin")
+    expect(timezoneFor("Italiano", zones) == "Europe/Rome")
+    expect(timezoneFor("Francais", zones) == "UTC")
+    expect(localeFor("Portugues (Brasil)") == "pt_BR.UTF-8")
+    expect(layoutFor("Deutsch") == "de")
+    expect(keymapFor("it+nodeadkeys") == "it")
+    expect(keymapFor("") == "us")
+}
+
+test "a full name becomes a user name" {
+    expect(slugify("Ada Lovelace 2") == "adalovelace2")
+    expect(slugify("Òscar") == "òscar")
+}
+
+test "the disk that holds the running system is found through its mounts" {
+    const sources = mountSources("22 1 259:2 / / rw - ext4 /dev/nvme0n1p2 rw\n" +
+        "30 22 8:17 / /run/media rw,relatime shared:1 - vfat /dev/sdb1 rw\n31 22 0:5 / /proc rw - proc proc rw\n")
+    expect(sources.Len() == 3)
+    const system = deviceOfPath("/var/image.erofs", sources) else { panic("system") }
+    expect(system == "/dev/nvme0n1p2")
+    const media = deviceOfPath("/run/media/root.erofs", sources) else { panic("media") }
+    expect(media == "/dev/sdb1")
+    const beside = deviceOfPath("/run/mediafile", sources) else { panic("beside") }
+    expect(beside == "/dev/nvme0n1p2")
+    expect(skippedDevice("zram0"))
+    expect(!skippedDevice("nvme0n1"))
+}
+
+test "the output of the installer gives progress and keeps the rest" {
+    expect(installLine("progress 50", "a") == "a")
+    expect(progressNow() > 0.49)
+    expect(progressNow() < 0.51)
+    expect(installLine("first", "") == "first")
+    expect(installLine("second", "first") == "first\nsecond")
+    expect(percentOf("250") == 100)
+    expect(percentOf("x") == 0)
+}
+
+test "layouts are grouped by language" {
+    const languages = languagesOf("{\"639-3\":[{\"alpha_3\":\"ita\",\"alpha_2\":\"it\",\"name\":\"Italian\"},{\"alpha_3\":\"xxx\"}]}")
+    const known = languages.Get("ita") else { panic("ita") }
+    expect(known == "Italian")
+    expect(!languages.Has("xxx"))
+    expect(col.NewVec<Disk>().Len() == 0)
+}

@@ -1,0 +1,1322 @@
+package main
+
+import sinty
+import sinty.collections as col
+import sinty.system
+import sit
+import sit.gio as gio
+import std.bytes
+import std.text
+import texts
+
+/// One picture an account can have; the one that adds a picture has no id.
+struct avatarChoice {
+    id String
+    picture sinty.AvatarPicture
+}
+
+struct accountRows {
+    group sinty.PreferencesGroup
+    name sinty.EntryRow
+    user sinty.EntryRow
+    secret sinty.EntryRow
+    confirm sinty.EntryRow
+    host sinty.EntryRow
+    login sinty.SwitchRow
+}
+
+struct wizardState {
+    mode String
+    makeKey bool
+    steps texts.List
+    current i32
+    disks col.Vec<Disk>
+    allDisks col.Vec<Disk>
+    disk i32
+    diskButtons col.Vec<sit.Button>
+    diskChecks col.Vec<sit.Image>
+    diskWarning Option<sit.Label>
+    language String
+    timezones texts.List
+    timezone String
+    timezonePicked bool
+    timezoneRow Option<sinty.SelectionRow>
+    keyboard String
+    keyboardId String
+    keyboardPicked bool
+    keyboardAuto bool
+    keyboardList Option<sinty.SectionedList>
+    keyboardLabels col.Map<String>
+    account Option<accountRows>
+    summary Option<sinty.PreferencesGroup>
+    userEdited bool
+    syncingUser bool
+    avatar String
+    customAvatar String
+    avatars col.Vec<avatarChoice>
+    theme String
+    themeButtons col.Vec<sit.Button>
+    themeChecks col.Vec<sit.Image>
+    ring Option<sinty.CircularProgress>
+    status Option<sit.Label>
+    hint Option<sit.Label>
+    progress f64
+    hintIndex i32
+    tick u32
+    hintTimer u32
+    ready bool
+}
+
+fn emptyWizard() wizardState {
+    wizardState {
+        mode = "install"
+        makeKey = false
+        steps = texts.NewList()
+        current = 0
+        disks = col.NewVec<Disk>()
+        allDisks = col.NewVec<Disk>()
+        disk = -1
+        diskButtons = col.NewVec<sit.Button>()
+        diskChecks = col.NewVec<sit.Image>()
+        diskWarning = .None
+        language = ""
+        timezones = texts.NewList()
+        timezone = "UTC"
+        timezonePicked = false
+        timezoneRow = .None
+        keyboard = ""
+        keyboardId = ""
+        keyboardPicked = false
+        keyboardAuto = false
+        keyboardList = .None
+        keyboardLabels = col.NewMap<String>()
+        account = .None
+        summary = .None
+        userEdited = false
+        syncingUser = false
+        avatar = ""
+        customAvatar = ""
+        avatars = col.NewVec<avatarChoice>()
+        theme = "dual"
+        themeButtons = col.NewVec<sit.Button>()
+        themeChecks = col.NewVec<sit.Image>()
+        ring = .None
+        status = .None
+        hint = .None
+        progress = 0.0
+        hintIndex = 0
+        tick = 0
+        hintTimer = 0
+        ready = false
+    }
+}
+
+@threadlocal
+var wizard wizardState = emptyWizard()
+
+fn change(update fn(&wizardState) void) void { wizard.Edit(fn(&state wizardState) void capture(update) { update(&state) }) }
+
+fn readText(read fn(wizardState) String) String { wizard.With(fn(state wizardState) String capture(read) { read(state) }) }
+
+fn wizardMode() String { readText(fn(state wizardState) String { text.Copy(state.mode) }) }
+
+fn firstBoot() bool { wizardMode() == "oobe" }
+
+fn makesKey() bool { wizard.With(fn(state wizardState) bool { state.makeKey }) }
+
+fn stepCount() i32 { wizard.With(fn(state wizardState) i32 { state.steps.Len() }) }
+
+fn wizardCount() i32 { stepCount() - 2 }
+
+fn currentStep() i32 { wizard.With(fn(state wizardState) i32 { state.current }) }
+
+fn stepAt(index i32) String { readText(fn(state wizardState) String capture(index) { state.steps.At(index) }) }
+
+fn chosenLanguage() String { readText(fn(state wizardState) String { text.Copy(state.language) }) }
+
+fn chosenDisk() i32 { wizard.With(fn(state wizardState) i32 { state.disk }) }
+
+fn diskAt(index i32) Option<Disk> {
+    wizard.With(fn(state wizardState) Option<Disk> capture(index) {
+        var found Option<Disk> = .None
+        state.disks.Visit(index, fn(disk Disk) void capture(&found) { found = .Some(disk.Clone()) })
+        found
+    })
+}
+
+fn accountOf() Option<accountRows> { wizard.With(fn(state wizardState) Option<accountRows> { state.account }) }
+
+fn rowText(read fn(accountRows) String) String {
+    const rows = accountOf() else { return "" }
+    read(rows)
+}
+
+fn userText() String { rowText(fn(rows accountRows) String { gio.StrStrip(rows.user.Text()) }) }
+
+fn secretText() String { rowText(fn(rows accountRows) String { rows.secret.Text() }) }
+
+/// Returns the name of the system from /etc/os-release.
+fn SystemName() String {
+    const pretty = system.OsReleaseValue("PRETTY_NAME")
+    if pretty != "" return pretty
+    const name = system.OsReleaseValue("NAME")
+    if name != "" return name
+    "Sinty OS"
+}
+
+fn themeHasIcon(name String) bool {
+    const display = sit.DisplayGetDefault() else { return false }
+    sit.IconThemeGetForDisplay(display).HasIcon(name)
+}
+
+fn vendorIcon() String {
+    const logo = system.OsReleaseValue("LOGO")
+    if logo != "" && themeHasIcon(logo) return logo
+    const id = system.OsReleaseValue("ID")
+    if id != "" && themeHasIcon(id) return id
+    if themeHasIcon("emblem-singularity") return "emblem-singularity"
+    "computer-symbolic"
+}
+
+fn iconOr(candidates [String], fallback String) String {
+    for candidate in candidates {
+        if themeHasIcon(candidate) return text.Copy(candidate)
+    }
+    text.Copy(fallback)
+}
+
+fn stepTitle(name String) String {
+    if name == "welcome" return "Welcome"
+    if name == "keyboard" return "Keyboard"
+    if name == "disk" return "Disk"
+    if name == "account" return "Account"
+    if name == "theme" return "Appearance"
+    if name == "review" return "Review"
+    text.Copy(name)
+}
+
+fn installTitle() String {
+    if makesKey() return "Create a Sinty Key with " + SystemName()
+    "Install " + SystemName()
+}
+
+fn appliesInstall() bool { gio.Getenv("ATOM_INSTALL_APPLY") == "1" }
+
+fn appliesSetup() bool { gio.Getenv("ATOM_OOBE_APPLY") == "1" }
+
+fn applyingReal() bool {
+    if firstBoot() return appliesSetup()
+    appliesInstall()
+}
+
+/// Tells whether a TPM guards the secret. With one the lockout is throttled by hardware and a short PIN is safe;
+/// without one sintykey works at the software tier and refuses anything under 12 characters.
+fn hasTpm() bool {
+    match gio.ReadTextFile("/run/sinty-key/tier", 4096) {
+        Ok(tier): text.StartsWith(tier, "tpm")
+        Err(_): gio.FileTest("/dev/tpmrm0", gio.FileTestExists()) || gio.FileTest("/dev/tpm0", gio.FileTestExists())
+    }
+}
+
+fn secretName() String {
+    if !system.IsSintyOs() return "password"
+    if hasTpm() return "PIN"
+    "passphrase"
+}
+
+fn secretTitle() String {
+    const name = secretName()
+    if name == "PIN" return name
+    gio.AsciiStrup(texts.Slice(name, 0, 1)) + texts.Slice(name, 1, text.ByteLen(name))
+}
+
+fn needsPassphrase() bool { system.IsSintyOs() && !hasTpm() }
+
+fn secretMinimum() u64 {
+    if needsPassphrase() return 12
+    1
+}
+
+fn accountValid() bool {
+    const rows = accountOf() else { return false }
+    gio.StrStrip(rows.user.Text()) != "" &&
+        text.ByteLen(rows.secret.Text()) >= secretMinimum() &&
+        text.Equal(rows.secret.Text(), rows.confirm.Text())
+}
+
+fn stepValid(name String) bool {
+    if name == "disk" return chosenDisk() >= 0
+    if name == "account" return accountValid()
+    true
+}
+
+fn readRecoveryCode() String {
+    if !firstBoot() || !system.IsSintyOs() return ""
+    const code = gio.ReadTextFile("/run/sinty-recovery-code", 65536) else { return "" }
+    gio.StrStrip(code)
+}
+
+fn hintAt(index i32) String {
+    if index == 0 return "The system image is read-only and verified at every boot."
+    "A failed update boots the previous system."
+}
+
+fn takeDiskList() void {
+    change(fn(&state wizardState) void {
+        var kept = col.NewVec<Disk>()
+        const onlyRemovable = state.makeKey
+        state.allDisks.Each(fn(index i32, disk Disk) void capture(onlyRemovable, &kept) {
+            discard index
+            if onlyRemovable && disk.Icon != "drive-removable-media-usb" return
+            kept.Push(disk.Clone())
+        })
+        state.disks = kept
+    })
+}
+
+fn preselectKeyboard() void {
+    const list = wizard.With(fn(state wizardState) Option<sinty.SectionedList> {
+        if state.keyboardPicked return .None
+        state.keyboardList
+    }) else { return }
+    change(fn(&state wizardState) void { state.keyboardAuto = true })
+    list.Select(layoutFor(chosenLanguage()))
+    change(fn(&state wizardState) void { state.keyboardAuto = false })
+}
+
+fn dimLabel(content String, small bool) sit.Label {
+    const label = sit.NewLabel(content)
+    label.AddCssClass("dim-label")
+    if small { label.AddCssClass("caption") }
+    label
+}
+
+fn centredText(content String) sit.Label {
+    const label = dimLabel(content, false)
+    label.SetWrap(true)
+    label.SetJustify(.Center)
+    label
+}
+
+fn margins(widget sit.Widget, top i32, bottom i32, sides i32) void {
+    widget.SetMarginTop(top)
+    widget.SetMarginBottom(bottom)
+    widget.SetMarginStart(sides)
+    widget.SetMarginEnd(sides)
+}
+
+fn shellPage(content sit.Box, centred bool) sit.WidgetRef {
+    margins(content, 48, 120, 16)
+    const clamp = sinty.NewClamp(content, 592)
+    if centred { clamp.SetValign(.Center) }
+    const scroll = sit.NewScrolledWindow()
+    scroll.SetPolicy(.Never, .Automatic)
+    scroll.SetHexpand(true)
+    scroll.SetVexpand(true)
+    scroll.SetChild(clamp)
+    scroll.AsWidget()
+}
+
+fn pageHeader(title String, subtitle String) sit.Box {
+    const box = sit.NewBox(.Vertical, 6)
+    box.SetHalign(.Center)
+    box.SetMarginBottom(6)
+    const heading = sit.NewLabel(title)
+    heading.AddCssClass("title-1")
+    heading.SetWrap(true)
+    heading.SetJustify(.Center)
+    box.Append(heading)
+    if subtitle != "" { box.Append(centredText(subtitle)) }
+    box
+}
+
+fn cardFlow() sit.FlowBox {
+    const flow = sit.NewFlowBox()
+    flow.SetSelectionMode(.None)
+    flow.SetHomogeneous(true)
+    flow.SetColumnSpacing(14)
+    flow.SetRowSpacing(14)
+    flow.SetHalign(.Center)
+    flow.SetMaxChildrenPerLine(3)
+    flow
+}
+
+/// Puts a check over the corner of a card and wraps both for a flow box.
+fn cardChild(button sit.Button, check sit.Image) sit.FlowBoxChild {
+    check.SetHalign(.End)
+    check.SetValign(.Start)
+    check.SetMarginTop(8)
+    check.SetMarginEnd(8)
+    check.AddCssClass("accent-color")
+    const overlay = sit.NewOverlay()
+    overlay.SetChild(button)
+    overlay.AddOverlay(check)
+    const child = sit.NewFlowBoxChild()
+    child.AddCssClass("disk-card-child")
+    child.SetFocusable(false)
+    child.SetChild(overlay)
+    child
+}
+
+fn markCards(buttons col.Vec<sit.Button>, checks col.Vec<sit.Image>, chosen i32) void {
+    buttons.Each(fn(index i32, button sit.Button) void capture(chosen) {
+        if index == chosen { button.AddCssClass("selected") } else { button.RemoveCssClass("selected") }
+    })
+    checks.Each(fn(index i32, check sit.Image) void capture(chosen) { check.SetVisible(index == chosen) })
+}
+
+fn selectAvatar(id String) void {
+    change(fn(&state wizardState) void capture(id) {
+        state.avatar = text.Copy(id)
+        state.customAvatar = ""
+        state.avatars.Each(fn(index i32, choice avatarChoice) void capture(id) {
+            discard index
+            choice.picture.SetSelected(choice.id != "" && text.Equal(choice.id, id))
+        })
+    })
+}
+
+fn useCustomAvatar(path String) void {
+    change(fn(&state wizardState) void capture(path) {
+        state.avatar = ""
+        state.customAvatar = text.Copy(path)
+        state.avatars.Each(fn(index i32, choice avatarChoice) void {
+            discard index
+            choice.picture.SetSelected(choice.id == "")
+        })
+    })
+}
+
+fn setProgress(value f64) void { change(fn(&state wizardState) void capture(value) { state.progress = value }) }
+
+fn progressNow() f64 { wizard.With(fn(state wizardState) f64 { state.progress }) }
+
+fn showRing(fraction f64, label String) void {
+    const ring = wizard.With(fn(state wizardState) Option<sinty.CircularProgress> { state.ring }) else { return }
+    ring.SetFraction(fraction)
+    if label != "" { ring.SetLabel(label) }
+}
+
+fn showStatus(content String) void {
+    const label = wizard.With(fn(state wizardState) Option<sit.Label> { state.status }) else { return }
+    if label.GetLabel() != content { label.SetLabel(content) }
+}
+
+fn showHint(content String) void {
+    const label = wizard.With(fn(state wizardState) Option<sit.Label> { state.hint }) else { return }
+    label.SetLabel(content)
+}
+
+fn setStage(progress f64) void { showStatus(stageName(firstBoot(), progress)) }
+
+fn stopTick() void {
+    var timer u32 = 0
+    change(fn(&state wizardState) void capture(&timer) { timer = replace state.tick with 0 })
+    if timer != 0 { discard sit.RemoveSource(timer) }
+}
+
+fn stopTimers() void {
+    stopTick()
+    var timer u32 = 0
+    change(fn(&state wizardState) void capture(&timer) { timer = replace state.hintTimer with 0 })
+    if timer != 0 { discard sit.RemoveSource(timer) }
+}
+
+/// Moves the ring slowly up to 90% while a command works.
+fn startCreep(naming bool) void {
+    const timer = sit.AddTimeout(sit.PriorityDefault(), 120, fn() bool capture(naming) {
+        const before = progressNow()
+        if before >= 0.9 return true
+        const progress = before + 0.01
+        setProgress(progress)
+        showRing(progress, percentText(progress))
+        if naming { setStage(progress) }
+        true
+    })
+    change(fn(&state wizardState) void capture(timer) { state.tick = timer })
+}
+
+fn signalReady() void {
+    var first = false
+    change(fn(&state wizardState) void capture(&first) {
+        first = !state.ready
+        state.ready = true
+    })
+    if !first return
+    const runtime = gio.Getenv("XDG_RUNTIME_DIR")
+    if runtime == "" return
+    discard sinty.WriteTextFile(runtime + "/singularity-shell-ready", "")
+}
+
+/// Tells the first boot that the window is on screen, once its first frame was drawn.
+fn watchFirstFrame(window sit.Window) void {
+    discard window.OnMap(fn() void capture(window) {
+        const clock = window.GetFrameClock() else {
+            discard sit.AddTimeout(sit.PriorityDefault(), 50, fn() bool {
+                signalReady()
+                false
+            })
+            return
+        }
+        discard clock.OnAfterPaint(fn() void { signalReady() })
+        window.QueueDraw()
+    })
+}
+
+/// Walks through installing the system on a disk or a key, or through setting it up at the first start.
+struct InstallerWindow {
+    Shell sinty.AppWindow
+    stack sit.Stack
+    island sinty.StepIsland
+
+    fn share(self) InstallerWindow { InstallerWindow { Shell = self.Shell stack = self.stack island = self.island } }
+
+    fn next(self) void {
+        const index = currentStep()
+        if index < wizardCount() { self.goTo(index + 1) }
+    }
+
+    fn back(self) void {
+        const index = currentStep()
+        if index > 0 { self.goTo(index - 1) }
+    }
+
+    fn goTo(self, index i32) void {
+        change(fn(&state wizardState) void capture(index) { state.current = index })
+        const name = stepAt(index)
+        const asking = index < wizardCount()
+        self.island.Root.SetVisible(asking)
+        if asking { self.island.SetStep(index) }
+        if name == "review" { buildSummary() }
+        if name == "done" { self.rebuildPage("done") }
+        self.stack.SetVisibleChildName(name)
+        self.Refresh()
+        if name == "progress" { self.startApply() }
+    }
+
+    fn rebuildPage(self, name String) void {
+        match self.stack.GetChildByName(name) {
+            Some(old): self.stack.Remove(old)
+            None: {}
+        }
+        discard self.stack.AddNamed(self.buildPage(name), name)
+    }
+
+    fn nextLabel(self, name String) String {
+        discard self.island
+        if name == "welcome" return "Get started"
+        if name != "review" return "Next"
+        if firstBoot() return "Finish setup"
+        if makesKey() return "Create Sinty Key"
+        "Install Sinty OS"
+    }
+
+    /// Shows in the bar what the current step allows.
+    fn Refresh(self) void {
+        const index = currentStep()
+        const name = stepAt(index)
+        self.island.SetBackVisible(index >= 1 && index < wizardCount())
+        self.island.SetNextLabel(self.nextLabel(name))
+        self.island.SetNextEnabled(stepValid(name))
+    }
+
+    fn buildPage(self, name String) sit.WidgetRef {
+        if name == "welcome" return self.welcomePage()
+        if name == "keyboard" return self.keyboardPage()
+        if name == "disk" return self.diskPage()
+        if name == "account" return self.accountPage()
+        if name == "theme" return self.themePage()
+        if name == "review" return summaryPage()
+        if name == "progress" return progressPage()
+        if name == "done" return self.donePage()
+        sit.NewBox(.Vertical, 0).AsWidget()
+    }
+
+    fn welcomePage(self) sit.WidgetRef {
+        const content = sit.NewBox(.Vertical, 18)
+        const logo = sit.NewImageFromIconName(vendorIcon())
+        logo.SetPixelSize(96)
+        logo.SetHalign(.Center)
+        logo.AddCssClass("accent-color")
+        content.Append(logo)
+        const subtitle = if firstBoot() { "Language, keyboard, account and appearance." } else {
+            "Install on this computer or on a Sinty Key."
+        }
+        content.Append(pageHeader("Welcome to " + SystemName(), subtitle))
+        const group = sinty.NewPreferencesGroup("")
+        const languageRow = sinty.NewSelectionRow("Language", Languages(), chosenLanguage())
+        languageRow.OnSelected(fn(value String) void { chooseLanguage(value) })
+        group.AddRow(languageRow.Expander.Action.Row)
+        if firstBoot() {
+            const zones = wizard.With(fn(state wizardState) texts.List { copyTexts(state.timezones) })
+            const row = sinty.NewSelectionRow("Time Zone", zones,
+                readText(fn(state wizardState) String { text.Copy(state.timezone) }))
+            row.OnSelected(fn(value String) void {
+                change(fn(&state wizardState) void capture(value) {
+                    state.timezone = text.Copy(value)
+                    state.timezonePicked = true
+                })
+            })
+            change(fn(&state wizardState) void capture(row) { state.timezoneRow = .Some(row) })
+            group.AddRow(row.Expander.Action.Row)
+        } else {
+            const targets = listOf(["This computer", "A Sinty Key"])
+            const window = self.share()
+            const row = sinty.NewSelectionRow("Install on", targets, targets.At(if makesKey() { 1 } else { 0 }))
+            row.OnSelected(fn(value String) void capture(window) {
+                const key = value == "A Sinty Key"
+                change(fn(&state wizardState) void capture(key) { state.makeKey = key })
+                window.rebuildDisks()
+            })
+            group.AddRow(row.Expander.Action.Row)
+        }
+        content.Append(group.Root)
+        shellPage(content, true)
+    }
+
+    fn keyboardPage(self) sit.WidgetRef {
+        const content = sit.NewBox(.Vertical, 16)
+        content.Append(pageHeader("Keyboard layout", "Grouped by language. Try it in the test field."))
+        const group = sinty.NewPreferencesGroup("")
+        const list = sinty.NewSectionedList()
+        margins(list.Root, 6, 6, 6)
+        change(fn(&state wizardState) void capture(list) {
+            state.keyboardLabels = PopulateLayouts(list)
+            state.keyboardList = .Some(list)
+        })
+        const window = self.share()
+        list.OnSelected(fn(id String) void capture(window) {
+            change(fn(&state wizardState) void capture(id) {
+                state.keyboardId = text.Copy(id)
+                const label = textIn(state.keyboardLabels, id) else { text.Copy(id) }
+                state.keyboard = label
+                if !state.keyboardAuto { state.keyboardPicked = true }
+            })
+            window.Refresh()
+        })
+        preselectKeyboard()
+        const holder = sit.NewListBoxRow()
+        holder.SetChild(list.Root)
+        holder.SetActivatable(false)
+        holder.SetSelectable(false)
+        group.AddRow(holder)
+        group.AddRow(sinty.NewEntryRow("Test area", "").Row)
+        content.Append(group.Root)
+        shellPage(content, false)
+    }
+
+    fn rebuildDisks(self) void {
+        change(fn(&state wizardState) void { state.disk = -1 })
+        takeDiskList()
+        self.rebuildPage("disk")
+        self.Shell.Window.SetTitle(installTitle())
+        self.Refresh()
+    }
+
+    fn diskPage(self) sit.WidgetRef {
+        const key = makesKey()
+        const content = sit.NewBox(.Vertical, 18)
+        if key {
+            content.Append(pageHeader("Choose the drive for your Sinty Key",
+                "The Key holds the system and your encrypted files, and starts any computer with your PIN. Erases the drive."))
+        } else {
+            content.Append(pageHeader("Where to install",
+                "A verified, read-only system image on the entire disk. Erases the disk."))
+        }
+        change(fn(&state wizardState) void {
+            state.diskButtons = col.NewVec<sit.Button>()
+            state.diskChecks = col.NewVec<sit.Image>()
+        })
+        const flow = cardFlow()
+        var count = 0
+        while true {
+            const disk = diskAt(count) else { break }
+            flow.Append(self.diskCard(count, disk))
+            count += 1
+        }
+        content.Append(flow)
+        if count == 0 {
+            const empty = if key {
+                sinty.NewStatusPage("drive-removable-media-symbolic", "No USB drive found",
+                    "Connect a USB drive, then choose A Sinty Key again on the first page.")
+            } else {
+                sinty.NewStatusPage("drive-harddisk-symbolic", "No disk found",
+                    "Check that the disk is connected and enabled in the firmware settings, then restart the installer.")
+            }
+            empty.Root.SetVexpand(true)
+            content.Append(empty.Root)
+        }
+        const warning = dimLabel("", true)
+        warning.SetHalign(.Center)
+        warning.SetVisible(false)
+        change(fn(&state wizardState) void capture(warning) { state.diskWarning = .Some(warning) })
+        content.Append(warning)
+        shellPage(content, false)
+    }
+
+    fn diskCard(self, index i32, disk Disk) sit.FlowBoxChild {
+        const button = sit.NewButton()
+        button.AddCssClass("disk-card")
+        button.SetSizeRequest(170, 170)
+        const box = sit.NewBox(.Vertical, 8)
+        margins(box, 14, 12, 12)
+        const picture = sit.NewImageFromIconName(iconOr([text.Copy(disk.Icon)], "drive-harddisk"))
+        picture.SetPixelSize(56)
+        picture.SetHalign(.Center)
+        box.Append(picture)
+        const name = sit.NewLabel(disk.Name)
+        name.SetHalign(.Center)
+        name.SetEllipsize(.End)
+        name.SetMaxWidthChars(14)
+        box.Append(name)
+        const size = dimLabel(disk.Size, true)
+        size.SetHalign(.Center)
+        box.Append(size)
+        button.SetChild(box)
+        const check = sit.NewImageFromIconName("object-select-symbolic")
+        check.SetVisible(false)
+        const window = self.share()
+        discard button.OnClicked(fn() void capture(window, index) { window.selectDisk(index) })
+        change(fn(&state wizardState) void capture(button, check) {
+            state.diskButtons.Push(button)
+            state.diskChecks.Push(check)
+        })
+        cardChild(button, check)
+    }
+
+    fn selectDisk(self, index i32) void {
+        const disk = diskAt(index) else { return }
+        change(fn(&state wizardState) void capture(index) { state.disk = index })
+        wizard.With(fn(state wizardState) void capture(index) { markCards(state.diskButtons, state.diskChecks, index) })
+        match wizard.With(fn(state wizardState) Option<sit.Label> { state.diskWarning }) {
+            Some(warning): {
+                warning.SetLabel("Erases all data on " + disk.Name + ".")
+                warning.SetVisible(true)
+            }
+            None: {}
+        }
+        self.Refresh()
+    }
+
+    fn themePage(self) sit.WidgetRef {
+        const content = sit.NewBox(.Vertical, 18)
+        content.Append(pageHeader("Choose your look",
+            "Dual pairs a dark shell with light apps. Changeable later in Settings."))
+        change(fn(&state wizardState) void {
+            state.themeButtons = col.NewVec<sit.Button>()
+            state.themeChecks = col.NewVec<sit.Image>()
+        })
+        const flow = cardFlow()
+        flow.Append(self.themeCard(0, "light", "Light"))
+        flow.Append(self.themeCard(1, "dual", "Dual"))
+        flow.Append(self.themeCard(2, "dark", "Dark"))
+        content.Append(flow)
+        shellPage(content, true)
+    }
+
+    fn themeCard(self, index i32, id String, label String) sit.FlowBoxChild {
+        const button = sit.NewButton()
+        button.AddCssClass("disk-card")
+        button.SetSizeRequest(210, 190)
+        const box = sit.NewBox(.Vertical, 8)
+        margins(box, 12, 12, 12)
+        const preview = sinty.NewThemePreview(id != "light", id == "dark")
+        preview.Widget.SetHexpand(true)
+        box.Append(preview.Widget)
+        const name = sit.NewLabel(label)
+        name.SetHalign(.Center)
+        box.Append(name)
+        button.SetChild(box)
+        const chosen = readText(fn(state wizardState) String { text.Copy(state.theme) })
+        const check = sit.NewImageFromIconName("object-select-symbolic")
+        check.SetVisible(id == chosen)
+        if id == chosen { button.AddCssClass("selected") }
+        const window = self.share()
+        const kept = text.Copy(id)
+        discard button.OnClicked(fn() void capture(window, index, $kept) {
+            change(fn(&state wizardState) void capture(kept) { state.theme = text.Copy(kept) })
+            wizard.With(fn(state wizardState) void capture(index) { markCards(state.themeButtons, state.themeChecks, index) })
+            window.Refresh()
+        })
+        change(fn(&state wizardState) void capture(button, check) {
+            state.themeButtons.Push(button)
+            state.themeChecks.Push(check)
+        })
+        cardChild(button, check)
+    }
+
+    fn accountPage(self) sit.WidgetRef {
+        const content = sit.NewBox(.Vertical, 18)
+        content.Append(pageHeader("Create your account", ""))
+        const group = sinty.NewPreferencesGroup("Account")
+        const secretLabel = if needsPassphrase() { "Passphrase (12+ characters)" } else { secretTitle() }
+        const rows = accountRows {
+            group = group
+            name = sinty.NewEntryRow("Full name", "")
+            user = sinty.NewEntryRow("Username", "")
+            secret = sinty.NewPasswordRow(secretLabel, "")
+            confirm = sinty.NewPasswordRow("Confirm " + secretName(), "")
+            host = sinty.NewEntryRow("Computer name", "sinty")
+            login = sinty.NewSwitchRow("Require my " + secretName() + " to log in", "", true)
+        }
+        group.AddRow(rows.name.Row)
+        group.AddRow(rows.user.Row)
+        group.AddRow(rows.secret.Row)
+        group.AddRow(rows.confirm.Row)
+        content.Append(group.Root)
+        match self.avatarPicker() {
+            Some(picker): content.Append(picker)
+            None: {}
+        }
+        const systemGroup = sinty.NewPreferencesGroup("System")
+        systemGroup.AddRow(rows.host.Row)
+        systemGroup.AddRow(rows.login.Action.Row)
+        content.Append(systemGroup.Root)
+        change(fn(&state wizardState) void capture(rows) { state.account = .Some(rows) })
+        const window = self.share()
+        rows.name.OnChanged(fn() void capture(window, rows) {
+            if !wizard.With(fn(state wizardState) bool { state.userEdited }) {
+                change(fn(&state wizardState) void { state.syncingUser = true })
+                rows.user.SetText(slugify(rows.name.Text()))
+                change(fn(&state wizardState) void { state.syncingUser = false })
+            }
+            window.validateAccount()
+        })
+        rows.user.OnChanged(fn() void capture(window, rows) {
+            const typed = rows.user.Text() != ""
+            change(fn(&state wizardState) void capture(typed) { if !state.syncingUser { state.userEdited = typed } })
+            window.validateAccount()
+        })
+        rows.secret.OnChanged(fn() void capture(window) { window.validateAccount() })
+        rows.confirm.OnChanged(fn() void capture(window) { window.validateAccount() })
+        shellPage(content, false)
+    }
+
+    fn validateAccount(self) void {
+        const rows = accountOf() else { return }
+        rows.group.SetDescription(accountProblem(rows))
+        self.Refresh()
+    }
+
+    fn avatarPicker(self) Option<sit.WidgetRef> {
+        const folder = "/usr/share/singularity/avatars"
+        const names = sinty.FolderNames(folder)
+        var found = texts.NewList()
+        var index = 0
+        while index < names.Len() {
+            const name = names.At(index)
+            index += 1
+            if text.EndsWith(name, ".png") { found.Append(texts.Slice(name, 0, text.ByteLen(name) - 4)) }
+        }
+        if found.Len() == 0 return .None
+        const ids = found.Sorted()
+        const box = sit.NewBox(.Vertical, 8)
+        const label = dimLabel("Picture", false)
+        label.SetHalign(.Start)
+        box.Append(label)
+        const flow = sit.NewFlowBox()
+        flow.SetSelectionMode(.None)
+        const across = u32.From(ids.Len()) else { 1 }
+        flow.SetMaxChildrenPerLine(across)
+        flow.SetColumnSpacing(14)
+        flow.SetRowSpacing(14)
+        flow.SetHalign(.Start)
+        change(fn(&state wizardState) void { state.avatars = col.NewVec<avatarChoice>() })
+        index = 0
+        while index < ids.Len() {
+            const id = ids.At(index)
+            index += 1
+            const picture = sinty.NewAvatarPicture(60)
+            picture.SetFromFile(folder + "/" + id + ".png")
+            const chosen = text.Copy(id)
+            flow.Append(clickable(picture, fn() void capture($chosen) { selectAvatar(chosen) }))
+            keepAvatar(id, $picture)
+        }
+        const adding = sinty.NewAvatarPicture(60)
+        adding.SetAddMode(true)
+        const window = self.share()
+        flow.Append(clickable(adding, fn() void capture(window) { window.pickAvatar() }))
+        keepAvatar("", $adding)
+        box.Append(flow)
+        selectAvatar(ids.At(0))
+        .Some(box.AsWidget())
+    }
+
+    fn pickAvatar(self) void {
+        const dialog = sit.NewFileDialog()
+        dialog.SetTitle("Choose Picture")
+        const filter = sit.NewFileFilter()
+        filter.SetName("Images")
+        filter.AddMimeTypes(["image/png", "image/jpeg", "image/webp"])
+        dialog.SetFilters([filter])
+        dialog.OpenAsync(.Some(self.Shell.Window), .None, fn(asked sit.FileDialog, $result sit.FileDialogResult) void {
+            const path = asked.OpenFinish($result) else { return }
+            if path != "" { useCustomAvatar(path) }
+        })
+    }
+
+    fn donePage(self) sit.WidgetRef {
+        const oobe = firstBoot()
+        const user = userText()
+        const page = sinty.NewStatusPage("object-select-symbolic", "", "")
+        if oobe {
+            page.SetTitle(if user != "" { "You're all set, " + user } else { "You're all set" })
+        } else {
+            page.SetTitle(SystemName() + " is ready")
+            page.SetDescription("Restart and remove the install media.")
+        }
+        const actions = sit.NewBox(.Horizontal, 10)
+        actions.SetHalign(.Center)
+        actions.SetMarginTop(8)
+        const primary = sit.NewButtonWithLabel(if oobe { "Start using " + SystemName() } else { "Restart now" })
+        primary.AddCssClass("suggested-action")
+        const window = self.Shell.Window
+        discard primary.OnClicked(fn() void capture(window) {
+            if applyingReal() { rebootSystem(window) } else { window.Close() }
+        })
+        actions.Append(primary)
+        const content = sit.NewBox(.Vertical, 12)
+        content.SetHalign(.Center)
+        const code = readRecoveryCode()
+        if code != "" {
+            const title = sit.NewLabel("Your recovery key")
+            title.AddCssClass("title-3")
+            const shownCode = sit.NewLabel(code)
+            shownCode.AddCssClass("title-2")
+            shownCode.SetSelectable(true)
+            content.Append(title)
+            content.Append(shownCode)
+            content.Append(centredText("Write it down. It is the only way to your data without your " + secretName() + "."))
+            content.Append(securityKeyBox())
+            content.Append(bringHomeBox())
+        }
+        content.Append(actions)
+        page.SetChild(.Some(content.AsWidget()))
+        page.Root.AsWidget()
+    }
+
+    fn startApply(self) void {
+        setProgress(0.0)
+        change(fn(&state wizardState) void { state.hintIndex = 0 })
+        showRing(0.0, "0%")
+        setStage(0.0)
+        const timer = sit.AddTimeout(sit.PriorityDefault(), 3400, fn() bool {
+            var index = 0
+            change(fn(&state wizardState) void capture(&index) {
+                state.hintIndex = (state.hintIndex + 1) % 2
+                index = state.hintIndex
+            })
+            showHint(hintAt(index))
+            true
+        })
+        change(fn(&state wizardState) void capture(timer) { state.hintTimer = timer })
+        if firstBoot() {
+            if appliesSetup() { self.runSetup() } else { self.simulate() }
+            return
+        }
+        if appliesInstall() { self.runInstall() } else { self.simulate() }
+    }
+
+    fn finishAfter(self, milliseconds u32) void {
+        const window = self.share()
+        discard sit.AddTimeout(sit.PriorityDefault(), milliseconds, fn() bool capture(window) {
+            window.goTo(stepCount() - 1)
+            false
+        })
+    }
+
+    fn simulate(self) void {
+        const window = self.share()
+        const timer = sit.AddTimeout(sit.PriorityDefault(), 50, fn() bool capture(window) {
+            const progress = progressNow() + 0.0035
+            if progress >= 1.0 {
+                setProgress(1.0)
+                showRing(1.0, "100%")
+                setStage(1.0)
+                change(fn(&state wizardState) void { state.tick = 0 })
+                window.finishAfter(800)
+                return false
+            }
+            setProgress(progress)
+            showRing(progress, percentText(progress))
+            setStage(progress)
+            true
+        })
+        change(fn(&state wizardState) void capture(timer) { state.tick = timer })
+    }
+
+    /// Runs atom-firstboot without blocking the window: the secret goes through its input, a command that hangs is
+    /// killed after 90 seconds, and only a real success leads to the last page.
+    fn runSetup(self) void {
+        const rows = accountOf() else { return }
+        const environment = setupEnvironment(rows)
+        var command = col.NewVec<String>()
+        command.Push("atom-firstboot")
+        const process = sinty.LaunchSubprocess(command, 65, environment) else problem {
+            stopTimers()
+            showStatus("Setup failed")
+            showHint(problem)
+            gio.Warning(programName(), "firstboot backend failed to start: " + problem)
+            return
+        }
+        setProgress(0.05)
+        showRing(0.05, "5%")
+        setStage(0.05)
+        startCreep(true)
+        const hung = process.Clone()
+        const limit = sit.AddTimeoutSeconds(sit.PriorityDefault(), 90, fn() bool capture($hung) {
+            hung.ForceExit()
+            false
+        })
+        const secret = rows.secret.Text()
+        const window = self.share()
+        process.WriteInput(bytes.FromText(secret), fn(written bool) void { discard written })
+        sinty.CloseCommandInput(process)
+        process.WaitStatus(fn(code i32, reason String) void capture(window, limit) {
+            discard sit.RemoveSource(limit)
+            if reason != "" { gio.Warning(programName(), "firstboot backend failed: " + reason) }
+            stopTick()
+            if code == 0 && reason == "" {
+                setProgress(1.0)
+                showRing(1.0, "100%")
+                setStage(1.0)
+                window.finishAfter(700)
+                return
+            }
+            stopTimers()
+            showStatus("Setup failed")
+        })
+    }
+
+    fn runInstall(self) void {
+        const disk = diskAt(chosenDisk()) else {
+            showStatus("No disk selected")
+            return
+        }
+        const key = makesKey()
+        showStatus(if key { "Creating your Sinty Key" } else { "Installing " + SystemName() })
+        setProgress(0.05)
+        showRing(0.05, "")
+        startCreep(false)
+        var command = col.NewVec<String>()
+        command.Push("atom-install")
+        if key { command.Push("--key") }
+        command.Push(text.Copy(disk.Device))
+        const process = sinty.LaunchSubprocess(command, 68, sinty.CommandVector(sinty.CurrentEnvironment())) else problem {
+            stopTimers()
+            showStatus("Installation failed")
+            showHint(problem)
+            gio.Warning(programName(), "atom-install: " + problem)
+            return
+        }
+        self.readInstall(process, "")
+    }
+
+    fn readInstall(self, process sinty.CommandProcess, detail String) void {
+        const window = self.share()
+        const kept = process.Clone()
+        const heard = text.Copy(detail)
+        process.ReadLine(fn(line Option<String>) void capture(window, $kept, $heard) {
+            match line {
+                Some(content): window.readInstall(kept, installLine(gio.StrStrip(content), heard))
+                None: {
+                    const told = text.Copy(heard)
+                    kept.WaitStatus(fn(code i32, reason String) void capture(window, $told) {
+                        window.installFinished(code == 0 && reason == "", gio.StrStrip(told + reason))
+                    })
+                }
+            }
+        })
+    }
+
+    fn installFinished(self, worked bool, detail String) void {
+        stopTick()
+        if worked {
+            showRing(1.0, "100%")
+            showStatus("Finishing up")
+            self.finishAfter(700)
+            return
+        }
+        stopTimers()
+        showStatus("Installation failed")
+        if detail == "" return
+        showHint(detail)
+        gio.Warning(programName(), "atom-install failed: " + detail)
+    }
+}
+
+/// Follows one line of atom-install and returns what it has said so far besides its progress.
+fn installLine(line String, detail String) String {
+    if text.StartsWith(line, "progress ") {
+        const percent = percentOf(texts.Slice(line, 9, text.ByteLen(line)))
+        stopTick()
+        const progress = 0.05 + 0.9 * (f64.From(percent) / 100.0)
+        setProgress(progress)
+        showRing(progress, percentText(progress))
+        return text.Copy(detail)
+    }
+    if line == "" return text.Copy(detail)
+    if detail == "" return text.Copy(line)
+    detail + "\n" + line
+}
+
+fn percentOf(value String) i32 {
+    const trimmed = gio.StrStrip(value)
+    var end u64 = 0
+    while end < text.ByteLen(trimmed) && texts.IsDigit(texts.ByteAt(trimmed, end)) { end += 1 }
+    if end == 0 return 0
+    const read = texts.ParseUnsigned(texts.Slice(trimmed, 0, end), 10, 31) else { return 100 }
+    if read > 100 return 100
+    const percent = i32.From(read) else { 100 }
+    percent
+}
+
+fn copyTexts(source texts.List) texts.List {
+    var copied = texts.NewList()
+    var index = 0
+    while index < source.Len() {
+        copied.Append(source.At(index))
+        index += 1
+    }
+    copied
+}
+
+fn chooseLanguage(value String) void {
+    change(fn(&state wizardState) void capture(value) { state.language = text.Copy(value) })
+    preselectKeyboard()
+    const row = wizard.With(fn(state wizardState) Option<sinty.SelectionRow> {
+        if state.timezonePicked return .None
+        state.timezoneRow
+    }) else { return }
+    const zone = wizard.With(fn(state wizardState) String capture(value) { timezoneFor(value, state.timezones) })
+    change(fn(&state wizardState) void capture(zone) { state.timezone = text.Copy(zone) })
+    row.SetCurrentValue(zone)
+}
+
+fn accountProblem(rows accountRows) String {
+    const secret = rows.secret.Text()
+    const confirm = rows.confirm.Text()
+    if confirm != "" && !text.Equal(secret, confirm) {
+        if system.IsSintyOs() return "The PINs do not match."
+        return "The passwords do not match."
+    }
+    if !needsPassphrase() return ""
+    if secret != "" && text.ByteLen(secret) < 12 {
+        return "No TPM 2.0 on this device: use a passphrase of at least 12 characters."
+    }
+    "No TPM 2.0: you sign in with this passphrase (12+ characters)."
+}
+
+fn clickable(picture sinty.AvatarPicture, $clicked fn() void) sit.WidgetRef {
+    const widget = picture.AsWidget()
+    widget.SetCursorFromName("pointer")
+    const click = sit.NewGestureClick()
+    discard click.OnReleased(fn(presses i32, x f64, y f64) void capture($clicked) {
+        discard presses
+        discard x
+        discard y
+        clicked()
+    })
+    widget.AddController(click)
+    widget
+}
+
+fn keepAvatar(id String, $picture sinty.AvatarPicture) void {
+    var pending Option<avatarChoice> = .Some(avatarChoice { id = text.Copy(id) picture = picture })
+    change(fn(&state wizardState) void capture(&pending) {
+        match replace pending with .None {
+            Some(choice): state.avatars.Push($choice)
+            None: {}
+        }
+    })
+}
+
+fn summaryPage() sit.WidgetRef {
+    const content = sit.NewBox(.Vertical, 18)
+    content.Append(pageHeader("Review", ""))
+    const group = sinty.NewPreferencesGroup("")
+    change(fn(&state wizardState) void capture(group) { state.summary = .Some(group) })
+    content.Append(group.Root)
+    const note = dimLabel("Demo mode: a simulation that changes nothing.", true)
+    note.SetWrap(true)
+    note.SetJustify(.Center)
+    note.SetVisible(!applyingReal())
+    content.Append(note)
+    shellPage(content, false)
+}
+
+fn summaryRow(group sinty.PreferencesGroup, title String, value String, icon String) void {
+    const row = sinty.NewActionRow(title, value)
+    row.SetIconName(icon)
+    group.AddRow(row.Row)
+}
+
+fn buildSummary() void {
+    const group = wizard.With(fn(state wizardState) Option<sinty.PreferencesGroup> { state.summary }) else { return }
+    group.Clear()
+    const languageIcon = iconOr(["preferences-desktop-locale-symbolic"], "dialog-information-symbolic")
+    if !firstBoot() {
+        const disk = diskAt(chosenDisk())
+        const chosen = match disk {
+            Some(found): found.Name + " (" + found.Size + ")  will be erased"
+            None: "(none)"
+        }
+        const key = makesKey()
+        const drive = if key { "drive-removable-media-symbolic" } else { "drive-harddisk-symbolic" }
+        summaryRow(group, "Language", chosenLanguage(), languageIcon)
+        summaryRow(group, if key { "Sinty Key" } else { "Disk" }, chosen, iconOr([drive], "drive-harddisk-symbolic"))
+        return
+    }
+    const rows = accountOf() else { return }
+    const user = userText()
+    const keyboard = readText(fn(state wizardState) String { text.Copy(state.keyboard) })
+    const theme = readText(fn(state wizardState) String { text.Copy(state.theme) })
+    summaryRow(group, "Language", chosenLanguage(), languageIcon)
+    summaryRow(group, "Keyboard", if keyboard == "" { "English (US)" } else { text.Copy(keyboard) },
+        iconOr(["input-keyboard-symbolic"], "emblem-system-symbolic"))
+    summaryRow(group, "User", if user == "" { "(not set)" } else { text.Copy(user) },
+        iconOr(["avatar-default-symbolic", "system-users-symbolic"], "user-home-symbolic"))
+    summaryRow(group, "Time Zone", readText(fn(state wizardState) String { text.Copy(state.timezone) }),
+        iconOr(["preferences-system-time-symbolic"], "alarm-symbolic"))
+    summaryRow(group, "Computer name", rows.host.Text(), iconOr(["computer-symbolic"], "network-server-symbolic"))
+    summaryRow(group, "Login", if rows.login.Active() { secretTitle() + " required" } else { "Automatic" },
+        iconOr(["system-lock-screen-symbolic"], "dialog-password-symbolic"))
+    summaryRow(group, "Appearance", themeLabel(theme),
+        iconOr(["preferences-desktop-appearance-symbolic"], "preferences-desktop-wallpaper-symbolic"))
+}
+
+fn themeLabel(theme String) String {
+    if theme == "light" return "Light"
+    if theme == "dark" return "Dark"
+    "Dual"
+}
+
+fn progressPage() sit.WidgetRef {
+    const content = sit.NewBox(.Vertical, 22)
+    content.SetMarginStart(16)
+    content.SetMarginEnd(16)
+    const ring = sinty.NewCircularProgress(148)
+    ring.Widget.AddCssClass("accent-color")
+    ring.Widget.SetHalign(.Center)
+    ring.SetFraction(0.0)
+    ring.SetLabel("0%")
+    content.Append(ring.Widget)
+    const status = sit.NewLabel("Getting ready")
+    status.AddCssClass("title-2")
+    content.Append(status)
+    const hint = centredText(hintAt(0))
+    content.Append(hint)
+    change(fn(&state wizardState) void capture(ring, status, hint) {
+        state.ring = .Some(ring)
+        state.status = .Some(status)
+        state.hint = .Some(hint)
+    })
+    const clamp = sinty.NewClamp(content, 592)
+    clamp.SetValign(.Center)
+    clamp
+}
+
+fn setupEnvironment(rows accountRows) col.Vec<String> {
+    var added = texts.NewList()
+    added.Append("OOBE_USERNAME=" + gio.StrStrip(rows.user.Text()))
+    added.Append("OOBE_FULLNAME=" + gio.StrStrip(rows.name.Text()))
+    added.Append("OOBE_HOSTNAME=" + gio.StrStrip(rows.host.Text()))
+    added.Append("OOBE_LOCALE=" + localeFor(chosenLanguage()))
+    added.Append("OOBE_TIMEZONE=" + readText(fn(state wizardState) String { text.Copy(state.timezone) }))
+    added.Append("OOBE_KEYMAP=" + keymapFor(readText(fn(state wizardState) String { text.Copy(state.keyboardId) })))
+    added.Append("OOBE_AUTOLOGIN=" + if rows.login.Active() { "0" } else { "1" })
+    added.Append("OOBE_AVATAR=" + readText(fn(state wizardState) String { text.Copy(state.avatar) }))
+    added.Append("OOBE_AVATAR_CUSTOM=" + readText(fn(state wizardState) String { text.Copy(state.customAvatar) }))
+    added.Append("OOBE_THEME=" + readText(fn(state wizardState) String { text.Copy(state.theme) }))
+    const inherited = sinty.CurrentEnvironment()
+    var index = 0
+    while index < inherited.Len() {
+        const entry = inherited.At(index)
+        index += 1
+        if !text.StartsWith(entry, "OOBE_") { added.Append(text.Copy(entry)) }
+    }
+    sinty.CommandVector(added)
+}
+
+/// Restarts the computer with the first command that starts, or closes the window when none does.
+fn rebootSystem(window sit.Window) void {
+    match sinty.RunCommand(listOf(["sync"]), 0) {
+        Ok(_): {}
+        Err(_): {}
+    }
+    const verbs = ["reboot", "systemctl reboot", "loginctl reboot"]
+    for verb in verbs {
+        const command = sinty.CommandVector(texts.Split(verb, 32))
+        match sinty.LaunchSubprocess(command, 0, sinty.CommandVector(sinty.CurrentEnvironment())) {
+            Ok(_): { return }
+            Err(problem): gio.Warning(programName(), "reboot via " + verb + " failed: " + problem)
+        }
+    }
+    window.Close()
+}
+
+/// Makes the window of a mode: "install", "key" or "oobe".
+fn NewInstallerWindow(host sinty.AppHost, mode String) InstallerWindow {
+    stopTimers()
+    const oobe = mode == "oobe"
+    const key = mode == "key"
+    const zones = loadTimezones()
+    const language = Languages().At(0)
+    const disks = if appliesInstall() { LoadDisks() } else { DemoDisks() }
+    change(fn(&state wizardState) void capture(oobe, key, zones, language, disks) {
+        state = emptyWizard()
+        state.mode = if oobe { "oobe" } else { "install" }
+        state.makeKey = key
+        state.steps = if oobe {
+            listOf(["welcome", "keyboard", "account", "theme", "review", "progress", "done"])
+        } else {
+            listOf(["welcome", "disk", "review", "progress", "done"])
+        }
+        state.language = text.Copy(language)
+        state.timezones = copyTexts(zones)
+        state.timezone = timezoneFor(language, zones)
+        state.allDisks = col.CloneVec<Disk>(disks)
+    })
+    takeDiskList()
+    const shell = host.NewWindow(if oobe { "Set up " + SystemName() } else { installTitle() }, 940, 680)
+    shell.SetFlat(true)
+    if oobe { shell.Window.Fullscreen() }
+    const stack = sit.NewStack()
+    stack.SetHexpand(true)
+    stack.SetVexpand(true)
+    stack.SetTransitionType(.SlideLeftRight)
+    stack.SetTransitionDuration(220)
+    var titles = texts.NewList()
+    var index = 0
+    while index < wizardCount() {
+        titles.Append(stepTitle(stepAt(index)))
+        index += 1
+    }
+    const window = InstallerWindow { Shell = shell stack = stack island = sinty.NewStepIslandOf(titles) }
+    window.island.OnNextClicked(fn() void capture(window) { window.next() })
+    window.island.OnBackClicked(fn() void capture(window) { window.back() })
+    index = 0
+    while index < stepCount() {
+        const name = stepAt(index)
+        index += 1
+        discard stack.AddNamed(window.buildPage(name), name)
+    }
+    const overlay = sit.NewOverlay()
+    overlay.SetChild(stack)
+    const close = sinty.NewIconButton("window-close-symbolic", "Close", 16)
+    close.Button.SetHalign(.End)
+    close.Button.SetValign(.Start)
+    close.Button.SetMarginTop(10)
+    close.Button.SetMarginEnd(12)
+    close.OnClicked(fn() void capture(window) { window.Shell.Window.Close() })
+    overlay.AddOverlay(close.Button)
+    overlay.AddOverlay(window.island.Root)
+    shell.SetContent(overlay)
+    window.goTo(0)
+    discard shell.Window.OnCloseRequest(fn() bool {
+        stopTimers()
+        false
+    })
+    watchFirstFrame(shell.Window)
+    window
+}

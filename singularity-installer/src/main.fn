@@ -1,0 +1,135 @@
+package main
+
+import sinty
+import sinty.i18n
+import sit
+import std.text
+import texts
+
+fn applicationId() String { "dev.sinty.installer" }
+
+fn programName() String { "singularity-installer" }
+
+struct shownWindow {
+    mode String
+    host Option<sinty.AppHost>
+    window Option<sit.Window>
+}
+
+@threadlocal
+var shown shownWindow = shownWindow { mode = "install" host = .None window = .None }
+
+fn showWindow() void {
+    const live = shown.With(fn(state shownWindow) Option<sit.Window> { state.window })
+    match live {
+        Some(window): {
+            window.Present()
+            return
+        }
+        None: {}
+    }
+    const host = shown.With(fn(state shownWindow) Option<sinty.AppHost> { state.host }) else { return }
+    const mode = shown.With(fn(state shownWindow) String { text.Copy(state.mode) })
+    const window = NewInstallerWindow(host, mode)
+    const native = window.Shell.Window
+    shown.Edit(fn(&state shownWindow) void capture(native) { state.window = .Some(native) })
+    discard native.OnDestroy(fn() void { shown.Edit(fn(&state shownWindow) void { state.window = .None }) })
+    native.Present()
+}
+
+fn emptyData() sinty.Variant {
+    var data = sinty.NewVariantBuilder("a{sv}")
+    data.End()
+}
+
+/// Installs the system, or sets it up at the first start.
+struct installerApp implements sinty.AppState<installerApp> {
+    host sinty.AppHost
+
+    fn Startup(&self, host sinty.AppHost) void {
+        discard self.host
+        shown.Edit(fn(&state shownWindow) void capture(host) { state.host = .Some(host) })
+    }
+
+    fn HasMigration(self) bool { false }
+
+    fn SaveModel(&self) sinty.Variant { emptyData() }
+
+    fn RestoreModel(&self, model sinty.Variant) Result<void, sinty.MigrationError> {
+        discard model
+        .Ok
+    }
+
+    fn WindowKind(&self, window sit.Window) String {
+        discard window
+        ""
+    }
+
+    fn SaveWindow(&self, window sit.Window) sinty.Variant {
+        discard window
+        emptyData()
+    }
+
+    fn RebuildWindow(&self, kind String, data sinty.Variant) Option<sit.Window> {
+        discard kind
+        discard data
+        .None
+    }
+
+    fn CommandLine(&self, arguments texts.List, directory String) Option<sinty.StartupRequest> {
+        discard self.host
+        const parsed = installerOptions().Parse(withoutModes(arguments)) else { return .None }
+        sinty.CommandLineRequest(parsed.Rest, directory)
+    }
+
+    fn BuildPlan(&self, $request sinty.StartupRequest) sinty.StartupPlan<installerApp> {
+        if sinty.IsServiceRequest(request) return sinty.ServicePlan<installerApp>("installer-1")
+        sinty.SingleTaskPlan<installerApp>("installer-1", "window", .Shell,
+            fn(&app installerApp, context sinty.StartupContext) Result<void, sinty.StartupError> {
+                showWindow()
+                context.SetWindow(app.host.Application.Native.GetActiveWindow())
+                .Ok
+            })
+    }
+
+    fn HandleRequest(&self, $request sinty.StartupRequest) void {
+        discard request
+        discard self.host
+        showWindow()
+    }
+}
+
+fn installerOptions() sinty.AppOptions { sinty.NewAppOptions(programName()) }
+
+fn withoutModes(arguments texts.List) texts.List {
+    var kept = texts.NewList()
+    var index = 0
+    while index < arguments.Len() {
+        const argument = arguments.At(index)
+        index += 1
+        if argument != "--oobe" && argument != "--key" { kept.Append(text.Copy(argument)) }
+    }
+    kept
+}
+
+/// Returns the mode asked on the command line: "install", "oobe" or "key"; the last one given wins.
+fn modeOf(arguments texts.List) String {
+    var mode = "install"
+    var index = 0
+    while index < arguments.Len() {
+        if arguments.At(index) == "--oobe" { mode = "oobe" }
+        if arguments.At(index) == "--key" { mode = "key" }
+        index += 1
+    }
+    mode
+}
+
+fn main(args [String]) i32 {
+    i18n.SetLocale(programName(), i18n.ProgramLocaleDirectory())
+    var arguments = texts.NewList()
+    for argument in args { arguments.Append(text.Copy(argument)) }
+    const mode = modeOf(arguments)
+    shown.Edit(fn(&state shownWindow) void capture(mode) { state.mode = text.Copy(mode) })
+    sinty.RunApp<installerApp>(applicationId(), programName(), "Install " + SystemName(), true, args,
+        fn(host sinty.AppHost) installerApp { installerApp { host = host } })
+}

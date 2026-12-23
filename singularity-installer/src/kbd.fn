@@ -1,0 +1,147 @@
+package main
+
+import sinty
+import sinty.collections as col
+import sinty.json as jsons
+import sinty.xml as xml
+import sit.gio as gio
+import std.json as tree
+import std.text
+import texts
+
+struct layoutEntry {
+    id String
+    label String
+}
+
+struct layoutGroup {
+    language String
+    entries col.Vec<layoutEntry>
+}
+
+/// Fills a list with the keyboard layouts of the system, grouped by language, and returns their labels by id.
+fn PopulateLayouts(list sinty.SectionedList) col.Map<String> {
+    const rules = gio.ReadTextFile("/usr/share/X11/xkb/rules/evdev.xml", 16777216) else { return col.NewMap<String>() }
+    const document = xml.ParseStrict(rules) else { return col.NewMap<String>() }
+    const groups = readLayouts(document, loadLanguages())
+    var labels = col.NewMap<String>()
+    groups.Each(fn(index i32, group layoutGroup) void capture(list, &labels) {
+        discard index
+        list.AddSection(group.language)
+        group.entries.Each(fn(position i32, entry layoutEntry) void capture(list, &labels) {
+            discard position
+            list.AddItem(entry.id, entry.label, "")
+            labels.Set(entry.id, text.Copy(entry.label))
+        })
+    })
+    labels
+}
+
+fn readLayouts(document xml.Tree, languages col.Map<String>) col.Vec<layoutGroup> {
+    var groups = col.NewVec<layoutGroup>()
+    if document.Root < 0 return groups
+    const layouts = document.Child(document.Root, "layoutList")
+    if layouts < 0 return groups
+    var layout = document.First(layouts)
+    while layout >= 0 {
+        const here = layout
+        layout = document.Next(layout)
+        if document.Name(here) != "layout" continue
+        const item = document.Child(here, "configItem")
+        if item < 0 continue
+        const name = childText(document, item, "name")
+        const description = childText(document, item, "description")
+        if name == "" || name == "custom" continue
+        var code = ""
+        const spoken = document.Child(item, "languageList")
+        if spoken >= 0 { code = childText(document, spoken, "iso639Id") }
+        var language = text.Copy(description)
+        if code != "" {
+            match textIn(languages, code) {
+                Some(known): { language = $known }
+                None: {}
+            }
+        }
+        const place = groupFor(&groups, language)
+        addLayout(&groups, place, name, description)
+        const variants = document.Child(here, "variantList")
+        if variants < 0 continue
+        var variant = document.First(variants)
+        while variant >= 0 {
+            const current = variant
+            variant = document.Next(variant)
+            if document.Name(current) != "variant" continue
+            const detail = document.Child(current, "configItem")
+            if detail < 0 continue
+            const kind = childText(document, detail, "name")
+            if kind == "" continue
+            addLayout(&groups, place, name + "+" + kind, childText(document, detail, "description"))
+        }
+    }
+    groups.Sort(fn(left layoutGroup, right layoutGroup) i32 { gio.Utf8Collate(left.language, right.language) })
+    groups
+}
+
+fn groupFor(&groups col.Vec<layoutGroup>, language String) i32 {
+    var found = -1
+    groups.Each(fn(index i32, group layoutGroup) void capture(language, &found) {
+        if found < 0 && text.Equal(group.language, language) { found = index }
+    })
+    if found >= 0 return found
+    groups.Push(layoutGroup { language = text.Copy(language) entries = col.NewVec<layoutEntry>() })
+    groups.Len() - 1
+}
+
+fn addLayout(&groups col.Vec<layoutGroup>, place i32, id String, label String) void {
+    discard groups.Edit(place, fn(&group layoutGroup) void capture(id, label) {
+        group.entries.Push(layoutEntry { id = text.Copy(id) label = text.Copy(label) })
+    })
+}
+
+/// Reads the names of the languages by their two and three letter codes.
+fn loadLanguages() col.Map<String> {
+    const source = gio.ReadTextFile("/usr/share/iso-codes/json/iso_639-3.json", 16777216) else { return col.NewMap<String>() }
+    languagesOf(source)
+}
+
+fn languagesOf(source String) col.Map<String> {
+    var names = col.NewMap<String>()
+    const parsed = tree.Parse(source) else { return names }
+    match parsed {
+        Object(fields): {
+            var root = fields
+            const listed = jsons.TakeArray(&root, "639-3") else { return names }
+            var languages = listed
+            while true {
+                const next = languages.PopFront() else { break }
+                match next {
+                    Object(members): {
+                        var language = members
+                        const name = jsons.TakeText(&language, "name", "")
+                        if name == "" continue
+                        const long = jsons.TakeText(&language, "alpha_3", "")
+                        if long != "" { names.Set(long, text.Copy(name)) }
+                        const short = jsons.TakeText(&language, "alpha_2", "")
+                        if short != "" { names.Set(short, text.Copy(name)) }
+                    }
+                    _: {}
+                }
+            }
+        }
+        _: {}
+    }
+    names
+}
+
+fn childText(document xml.Tree, parent i32, name String) String {
+    const child = document.Child(parent, name)
+    if child < 0 return ""
+    gio.StrStrip(document.AllText(child))
+}
+
+/// Finds a text in a table of texts.
+fn textIn(table col.Map<String>, key String) Option<String> {
+    var found Option<String> = .None
+    discard table.Visit(key, fn(value String) void capture(&found) { found = .Some(text.Copy(value)) })
+    found
+}

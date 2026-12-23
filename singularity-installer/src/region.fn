@@ -1,0 +1,137 @@
+package main
+
+import sinty
+import sit.gio as gio
+import std.format
+import std.text
+import texts
+
+/// Lists the languages the wizard offers.
+fn Languages() texts.List {
+    listOf(["English (United States)", "Italiano", "Espanol", "Francais", "Deutsch", "Portugues (Brasil)"])
+}
+
+fn listOf(values [String]) texts.List {
+    var list = texts.NewList()
+    for value in values { list.Append(text.Copy(value)) }
+    list
+}
+
+fn localeFor(language String) String {
+    if text.StartsWith(language, "Italiano") return "it_IT.UTF-8"
+    if text.StartsWith(language, "Espanol") return "es_ES.UTF-8"
+    if text.StartsWith(language, "Francais") return "fr_FR.UTF-8"
+    if text.StartsWith(language, "Deutsch") return "de_DE.UTF-8"
+    if text.StartsWith(language, "Portugues") return "pt_BR.UTF-8"
+    "en_US.UTF-8"
+}
+
+fn layoutFor(language String) String {
+    if text.StartsWith(language, "Italiano") return "it"
+    if text.StartsWith(language, "Espanol") return "es"
+    if text.StartsWith(language, "Francais") return "fr"
+    if text.StartsWith(language, "Deutsch") return "de"
+    if text.StartsWith(language, "Portugues") return "br"
+    "us"
+}
+
+fn usualTimezone(language String) String {
+    if text.StartsWith(language, "Italiano") return "Europe/Rome"
+    if text.StartsWith(language, "Espanol") return "Europe/Madrid"
+    if text.StartsWith(language, "Francais") return "Europe/Paris"
+    if text.StartsWith(language, "Deutsch") return "Europe/Berlin"
+    if text.StartsWith(language, "Portugues") return "America/Sao_Paulo"
+    if text.StartsWith(language, "English") return "America/New_York"
+    "UTC"
+}
+
+/// Returns the usual time zone of a language when the system knows it, else UTC.
+fn timezoneFor(language String, zones texts.List) String {
+    const usual = usualTimezone(language)
+    if zones.Contains(usual) return usual
+    "UTC"
+}
+
+/// Reads the time zones of the system.
+fn loadTimezones() texts.List {
+    const content = gio.ReadTextFile("/usr/share/zoneinfo/zone1970.tab", 16777216) else { return timezonesOf("") }
+    timezonesOf(content)
+}
+
+fn timezonesOf(content String) texts.List {
+    var zones = texts.NewList()
+    const lines = texts.Split(content, 10)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if text.StartsWith(line, "#") || gio.StrStrip(line) == "" continue
+        const columns = texts.Split(line, 9)
+        if columns.Len() >= 3 && !zones.Contains(columns.At(2)) { zones.Append(columns.At(2)) }
+    }
+    const sorted = zones.Sorted()
+    if sorted.Contains("UTC") return sorted
+    var complete = texts.NewList()
+    complete.Append("UTC")
+    index = 0
+    while index < sorted.Len() {
+        complete.Append(sorted.At(index))
+        index += 1
+    }
+    complete
+}
+
+/// Returns the layout of a layout and variant id such as "it+nodeadkeys".
+fn keymapFor(id String) String {
+    if id == "" return "us"
+    const plus = text.Find(id, "+") else { return text.Copy(id) }
+    if plus == 0 return text.Copy(id)
+    texts.Slice(id, 0, plus)
+}
+
+/// Makes a user name from a full name: its letters and digits in lower case.
+fn slugify(name String) String {
+    const lower = gio.Utf8Strdown(name)
+    var slug = ""
+    var at u64 = 0
+    while at < text.ByteLen(lower) {
+        const code = gio.Utf8GetChar(lower, at)
+        const letter = gio.UnicharToUtf8(code)
+        if letter == "" break
+        at += text.ByteLen(letter)
+        if gio.UnicharIsAlnum(code) { slug = slug + letter }
+    }
+    slug
+}
+
+fn percentText(fraction f64) String {
+    format.I32(sinty.TruncateToInt(fraction * 100.0)) + "%"
+}
+
+/// Names what goes on at a point of the work.
+fn stageName(firstBoot bool, progress f64) String {
+    if firstBoot {
+        if progress < 0.30 return "Creating your account"
+        if progress < 0.65 return "Applying region and keyboard"
+        if progress < 0.90 return "Configuring the session"
+        return "Finishing up"
+    }
+    if progress < 0.12 return "Preparing the disk"
+    if progress < 0.30 return "Creating partitions"
+    if progress < 0.62 return "Copying system files"
+    if progress < 0.80 return "Installing the bootloader"
+    if progress < 0.94 return "Applying your settings"
+    "Finishing up"
+}
+
+/// Explains why a security key was not added from what sintykey printed.
+fn securityKeyMessage(output String) String {
+    if text.Contains(output, "security-key-absent") return "Insert the security key and try again."
+    if text.Contains(output, "security-key-untouched") return "Security key not touched in time."
+    if text.Contains(output, "security-key-pin-required") return "This security key has a PIN. Enter it too."
+    if text.Contains(output, "security-key-pin-invalid") return "Wrong security key PIN."
+    if text.Contains(output, "security-key-pin-blocked") return "The security key PIN is blocked."
+    if text.Contains(output, "security-key-unsupported") return "This security key does not support the hmac-secret extension."
+    if text.Contains(output, "security-key-exists") return "This security key is already registered."
+    "Couldn't add the security key."
+}

@@ -1,0 +1,172 @@
+package main
+
+import sinty
+import sit
+import sit.gio as gio
+import std.format
+import std.text
+
+fn keyService() String { "dev.sinty.Key1" }
+
+fn keyPath() String { "/dev/sinty/Key1" }
+
+struct actionBox {
+    root sit.Box
+    secret sinty.EntryRow
+    button sit.Button
+    status sit.Label
+
+    fn say(self, message String) void {
+        self.status.SetLabel(message)
+        self.status.SetVisible(true)
+    }
+
+    fn fail(self, message String) void {
+        self.say(message)
+        self.button.SetSensitive(true)
+    }
+
+    fn succeed(self, message String) void {
+        self.say(message)
+        self.secret.Row.SetVisible(false)
+        self.button.SetVisible(false)
+    }
+}
+
+fn newActionBox(title String, note String, secret String, verb String) actionBox {
+    const root = sit.NewBox(.Vertical, 6)
+    root.SetMarginTop(12)
+    root.SetHalign(.Center)
+    const heading = sit.NewLabel(title)
+    heading.AddCssClass("title-3")
+    const detail = centredText(note)
+    detail.SetMaxWidthChars(60)
+    const row = sinty.NewPasswordRow(secret, "")
+    const button = sit.NewButtonWithLabel(verb)
+    button.SetHalign(.Center)
+    const status = centredText("")
+    status.SetVisible(false)
+    root.Append(heading)
+    root.Append(detail)
+    root.Append(row.Row)
+    root.Append(button)
+    root.Append(status)
+    actionBox { root = root secret = row button = button status = status }
+}
+
+fn securityKeyBox() sit.Box {
+    const box = newActionBox("Security key",
+        "With a FIDO2 security key, signing in requires a touch on the key and your " + secretName() +
+            ". Add a spare later in Settings.",
+        "Security key PIN, if it has one", "Add a Security Key")
+    discard box.button.OnClicked(fn() void capture(box) { addSecurityKey(box) })
+    box.root
+}
+
+fn addSecurityKey(box actionBox) void {
+    const user = gio.UserIdOf(userText()) else { return }
+    box.button.SetSensitive(false)
+    box.say("Insert the security key and touch it when it blinks, up to twice…")
+    const command = sinty.CommandVector(listOf([
+        "/usr/bin/sintykey", "add-security-key", "--uid", format.U32(user), "--name", "Security Key"
+    ]))
+    const process = sinty.LaunchSubprocess(command, 17, sinty.CommandVector(sinty.CurrentEnvironment())) else problem {
+        box.fail(problem)
+        return
+    }
+    discard process.WriteText(secretText() + "\n" + box.secret.Text() + "\n")
+    process.ReadOutput(fn(read bool, worked bool, output String) void capture(box) {
+        if read && worked {
+            box.succeed("Security key added.")
+            return
+        }
+        box.fail(securityKeyMessage(output))
+    })
+}
+
+fn bringHomeBox() sit.Box {
+    const box = newActionBox("Bring your home",
+        "Insert the Sinty Key with your home and enter its PIN. Files and settings are copied here and verified.",
+        "PIN of the Key", "Bring My Home")
+    discard box.button.OnClicked(fn() void capture(box) { bringHome(box) })
+    box.root
+}
+
+fn bringHome(box actionBox) void {
+    const user = userText()
+    const pin = box.secret.Text()
+    if pin == "" || user == "" return
+    box.button.SetSensitive(false)
+    box.say("Looking for your Sinty Key…")
+    const bus = sinty.SystemBus() else {
+        box.fail("No system bus")
+        return
+    }
+    const kept = bus.Share()
+    bus.Call(keyService(), keyPath(), "org.freedesktop.DBus.Properties", "Get",
+        sinty.VariantTuple2(sinty.VariantText(keyService()), sinty.VariantText("Present")), -1,
+        fn(reply Option<sinty.Variant>, problem String) void capture(box, $kept, $user, $pin) {
+            match reply {
+                Some(answer): {
+                    const present = answer.At(0).Unboxed()
+                    if present.Len() == 0 {
+                        box.fail("Insert your Sinty Key and try again.")
+                        return
+                    }
+                    openKey(box, kept, present.At(0).At(0).Text(), user, pin)
+                }
+                None: box.fail(problem)
+            }
+        })
+}
+
+fn openKey(box actionBox, bus sinty.Bus, device String, user String, pin String) void {
+    box.say("Opening the Key…")
+    const kept = bus.Share()
+    const owner = text.Copy(user)
+    bus.Call(keyService(), keyPath(), keyService(), "Open",
+        sinty.VariantTuple2(sinty.VariantText(device), sinty.VariantText(pin)), 120000,
+        fn(reply Option<sinty.Variant>, problem String) void capture(box, $kept, $owner) {
+            match reply {
+                Some(answer): moveHome(box, kept, answer.At(0).Text(), owner)
+                None: box.fail(problem)
+            }
+        })
+}
+
+fn moveProgress(percent u32) String {
+    if percent < 70 return "Copying your home… " + format.U32(percent * 100 / 70) + "%"
+    "Checking every file… " + format.U32((percent - 70) * 100 / 30) + "%"
+}
+
+fn moveHome(box actionBox, bus sinty.Bus, root String, user String) void {
+    box.say("Copying your home…")
+    const watched = text.Copy(root)
+    const progress = bus.Subscribe(keyService(), keyService(), "Progress", keyPath(), "",
+        fn(sender String, parameters sinty.Variant) void capture(box, $watched) {
+            discard sender
+            if parameters.TypeString() != "(su)" || !text.Equal(parameters.At(0).Text(), watched) return
+            box.say(moveProgress(parameters.At(1).Uint32()))
+        })
+    const kept = bus.Share()
+    const opened = text.Copy(root)
+    bus.Call(keyService(), keyPath(), keyService(), "MoveHome",
+        sinty.VariantTuple3(sinty.VariantText(root), sinty.VariantText(user), sinty.VariantText("from-key")), 2147483647,
+        fn(reply Option<sinty.Variant>, problem String) void capture(box, $kept, $opened, progress) {
+            if reply.IsNone() {
+                kept.Unsubscribe(progress)
+                box.fail(problem)
+                return
+            }
+            const last = kept.Share()
+            kept.Call(keyService(), keyPath(), keyService(), "Lock", sinty.VariantTuple1(sinty.VariantText(opened)), -1,
+                fn(locked Option<sinty.Variant>, trouble String) void capture(box, $last, progress) {
+                    last.Unsubscribe(progress)
+                    if locked.IsNone() {
+                        box.fail(trouble)
+                        return
+                    }
+                    box.succeed("Home copied. The Key keeps its copy until you delete it in Settings.")
+                })
+        })
+}

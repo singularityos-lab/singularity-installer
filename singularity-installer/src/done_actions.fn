@@ -75,6 +75,7 @@ fn addSecurityKey(box actionBox) void {
         return
     }
     discard process.WriteText(secretText() + "\n" + box.secret.Text() + "\n")
+    sinty.CloseCommandInput(process)
     process.ReadOutput(fn(read bool, worked bool, output String) void capture(box) {
         if read && worked {
             box.succeed("Security key added.")
@@ -98,8 +99,8 @@ fn bringHome(box actionBox) void {
     if pin == "" || user == "" return
     box.button.SetSensitive(false)
     box.say("Looking for your Sinty Key…")
-    const bus = sinty.SystemBus() else {
-        box.fail("No system bus")
+    const bus = sinty.SystemBusResult() else problem {
+        box.fail(problem)
         return
     }
     const kept = bus.Share()

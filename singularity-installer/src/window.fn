@@ -138,6 +138,7 @@ fn chosenDisk() i32 { wizard.With(fn(state wizardState) i32 { state.disk }) }
 
 fn diskAt(index i32) Option<Disk> {
     wizard.With(fn(state wizardState) Option<Disk> capture(index) {
+        if index < 0 || index >= state.disks.Len() return .None
         var found Option<Disk> = .None
         state.disks.Visit(index, fn(disk Disk) void capture(&found) { found = .Some(disk.Clone()) })
         found
@@ -998,11 +999,7 @@ struct InstallerWindow {
         setProgress(0.05)
         showRing(0.05, "")
         startCreep(false)
-        var command = col.NewVec<String>()
-        command.Push("atom-install")
-        if key { command.Push("--key") }
-        command.Push(text.Copy(disk.Device))
-        const process = sinty.LaunchSubprocess(command, 68, sinty.CommandVector(sinty.CurrentEnvironment())) else problem {
+        const process = sinty.LaunchSubprocess(installCommand(key, disk.Device), 68, sinty.CommandVector(sinty.CurrentEnvironment())) else problem {
             stopTimers()
             showStatus("Installation failed")
             showHint(problem)
@@ -1043,6 +1040,15 @@ struct InstallerWindow {
         showHint(detail)
         gio.Warning(programName(), "atom-install failed: " + detail)
     }
+}
+
+/// The command that installs on a disk, or makes a Sinty Key of it.
+fn installCommand(key bool, device String) col.Vec<String> {
+    var command = col.NewVec<String>()
+    command.Push("atom-install")
+    if key { command.Push("--key") }
+    command.Push(text.Copy(device))
+    command
 }
 
 /// Follows one line of atom-install and returns what it has said so far besides its progress.

@@ -44,6 +44,18 @@ test "the disk that holds the running system is found through its mounts" {
     expect(!skippedDevice("nvme0n1"))
 }
 
+test "the disk is the last word of the install command" {
+    const plain = installCommand(false, "/dev/invented0")
+    expect(plain.Len() == 2)
+    expect(plain.At(0) == "atom-install")
+    expect(plain.At(1) == "/dev/invented0")
+    const key = installCommand(true, "/dev/invented1")
+    expect(key.Len() == 3)
+    expect(key.At(0) == "atom-install")
+    expect(key.At(1) == "--key")
+    expect(key.At(2) == "/dev/invented1")
+}
+
 test "the output of the installer gives progress and keeps the rest" {
     expect(installLine("progress 50", "a") == "a")
     expect(progressNow() > 0.49)

@@ -859,7 +859,7 @@ struct InstallerWindow {
     fn donePage(self) sit.WidgetRef {
         const oobe = firstBoot()
         const user = userText()
-        const page = sinty.NewStatusPage("object-select-symbolic", "", "")
+        const page = sinty.NewStatusPage("emblem-ok-symbolic", "", "")
         if oobe {
             page.SetTitle(if user != "" { "You're all set, " + user } else { "You're all set" })
         } else {

@@ -1,6 +1,6 @@
 # singularity-installer
 
-The system installer and first-boot setup (OOBE) for [Sinty OS](https://github.com/singularityos-lab) and the Singularity Desktop Environment.
+The system installer and first-boot setup (OOBE) for [Sinty OS](https://github.com/singularityos-lab) and the Sinty Desktop Environment.
 
 Run it in two modes:
 

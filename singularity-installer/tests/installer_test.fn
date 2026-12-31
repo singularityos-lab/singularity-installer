@@ -51,15 +51,17 @@ fn wordAt(words col.Vec<String>, index i32) String {
 }
 
 test "the disk is the last word of the install command" {
-    const plain = installCommand(false, "/dev/invented0")
-    expect(plain.Len() == 2)
+    const plain = installCommand(false, "it_IT.UTF-8", "/dev/invented0")
+    expect(plain.Len() == 4)
     expect(wordAt(plain, 0) == "atom-install")
-    expect(wordAt(plain, 1) == "/dev/invented0")
-    const key = installCommand(true, "/dev/invented1")
-    expect(key.Len() == 3)
+    expect(wordAt(plain, 1) == "--locale")
+    expect(wordAt(plain, 2) == "it_IT.UTF-8")
+    expect(wordAt(plain, 3) == "/dev/invented0")
+    const key = installCommand(true, "en_US.UTF-8", "/dev/invented1")
+    expect(key.Len() == 5)
     expect(wordAt(key, 0) == "atom-install")
-    expect(wordAt(key, 1) == "--key")
-    expect(wordAt(key, 2) == "/dev/invented1")
+    expect(wordAt(key, 3) == "--key")
+    expect(wordAt(key, 4) == "/dev/invented1")
 }
 
 test "the output of the installer gives progress and keeps the rest" {

@@ -341,12 +341,12 @@ fn cardFlow() sit.FlowBox {
     flow
 }
 
-/// Puts a check over the corner of a card and wraps both for a flow box.
+/// Puts a check over the lower corner of a card, clear of its picture, and wraps both for a flow box.
 fn cardChild(button sit.Button, check sit.Image) sit.FlowBoxChild {
     check.SetHalign(.End)
-    check.SetValign(.Start)
-    check.SetMarginTop(8)
-    check.SetMarginEnd(8)
+    check.SetValign(.End)
+    check.SetMarginBottom(12)
+    check.SetMarginEnd(12)
     check.AddCssClass("accent-color")
     const overlay = sit.NewOverlay()
     overlay.SetChild(button)
@@ -1011,7 +1011,7 @@ struct InstallerWindow {
         setProgress(0.05)
         showRing(0.05, "")
         startCreep(false)
-        const process = sinty.LaunchSubprocess(installCommand(key, disk.Device), 68, sinty.CommandVector(sinty.CurrentEnvironment())) else problem {
+        const process = sinty.LaunchSubprocess(installCommand(key, localeFor(chosenLanguage()), disk.Device), 68, sinty.CommandVector(sinty.CurrentEnvironment())) else problem {
             stopTimers()
             showStatus(tr("Installation failed"))
             showHint(problem)
@@ -1055,9 +1055,11 @@ struct InstallerWindow {
 }
 
 /// The command that installs on a disk, or makes a Sinty Key of it.
-fn installCommand(key bool, device String) col.Vec<String> {
+fn installCommand(key bool, locale String, device String) col.Vec<String> {
     var command = col.NewVec<String>()
     command.Push("atom-install")
+    command.Push("--locale")
+    command.Push(text.Copy(locale))
     if key { command.Push("--key") }
     command.Push(text.Copy(device))
     command
@@ -1257,6 +1259,11 @@ fn setupEnvironment(rows accountRows) col.Vec<String> {
     sinty.CommandVector(added)
 }
 
+/// Whether the computer has no account yet: closing the first setup then leaves nobody who can sign in.
+fn unfinishedSetup() bool {
+    firstBoot() && applyingReal() && currentStep() < stepCount() - 1
+}
+
 /// Restarts the computer with the first command that starts, or closes the window when none does.
 fn rebootSystem(window sit.Window) void {
     match sinty.RunCommand(listOf(["sync"]), 0) {
@@ -1385,9 +1392,13 @@ fn NewInstallerWindow(host sinty.AppHost, mode String) InstallerWindow {
     takeDiskList()
     const shell = host.NewWindow(windowTitle(), 940, 680)
     shell.SetFlat(true)
-    if oobe { shell.Window.Fullscreen() }
+    if oobe {
+        shell.Window.Fullscreen()
+        shell.SetShowClose(false)
+    }
     const window = showPages(shell)
     discard shell.Window.OnCloseRequest(fn() bool {
+        if unfinishedSetup() return true
         stopTimers()
         false
     })

@@ -1,0 +1,4 @@
+singularity-installer/src/done_actions.fn
+singularity-installer/src/main.fn
+singularity-installer/src/region.fn
+singularity-installer/src/window.fn

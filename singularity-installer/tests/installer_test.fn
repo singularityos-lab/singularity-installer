@@ -18,8 +18,8 @@ test "a language brings its locale, layout and time zone" {
     expect(zones.At(0) == "UTC")
     expect(zones.At(1) == "Europe/Berlin")
     expect(timezoneFor("Italiano", zones) == "Europe/Rome")
-    expect(timezoneFor("Francais", zones) == "UTC")
-    expect(localeFor("Portugues (Brasil)") == "pt_BR.UTF-8")
+    expect(timezoneFor("Français", zones) == "UTC")
+    expect(localeFor("Português (Brasil)") == "pt_BR.UTF-8")
     expect(layoutFor("Deutsch") == "de")
     expect(keymapFor("it+nodeadkeys") == "it")
     expect(keymapFor("") == "us")
@@ -44,16 +44,22 @@ test "the disk that holds the running system is found through its mounts" {
     expect(!skippedDevice("nvme0n1"))
 }
 
+fn wordAt(words col.Vec<String>, index i32) String {
+    var found = ""
+    discard words.Visit(index, fn(word String) void capture(&found) { found = text.Copy(word) })
+    found
+}
+
 test "the disk is the last word of the install command" {
     const plain = installCommand(false, "/dev/invented0")
     expect(plain.Len() == 2)
-    expect(plain.At(0) == "atom-install")
-    expect(plain.At(1) == "/dev/invented0")
+    expect(wordAt(plain, 0) == "atom-install")
+    expect(wordAt(plain, 1) == "/dev/invented0")
     const key = installCommand(true, "/dev/invented1")
     expect(key.Len() == 3)
-    expect(key.At(0) == "atom-install")
-    expect(key.At(1) == "--key")
-    expect(key.At(2) == "/dev/invented1")
+    expect(wordAt(key, 0) == "atom-install")
+    expect(wordAt(key, 1) == "--key")
+    expect(wordAt(key, 2) == "/dev/invented1")
 }
 
 test "the output of the installer gives progress and keeps the rest" {
@@ -68,8 +74,15 @@ test "the output of the installer gives progress and keeps the rest" {
 
 test "layouts are grouped by language" {
     const languages = languagesOf("{\"639-3\":[{\"alpha_3\":\"ita\",\"alpha_2\":\"it\",\"name\":\"Italian\"},{\"alpha_3\":\"xxx\"}]}")
-    const known = languages.Get("ita") else { panic("ita") }
+    const known = textIn(languages, "ita") else { panic("ita") }
     expect(known == "Italian")
     expect(!languages.Has("xxx"))
     expect(col.NewVec<Disk>().Len() == 0)
+}
+
+test "the wizard starts in the language of the system when it offers it" {
+    expect(languageOf("it_IT.UTF-8") == "Italiano")
+    expect(languageOf("pt_PT.UTF-8") == "Português (Brasil)")
+    expect(languageOf("ja_JP.UTF-8") == "English (United States)")
+    expect(languageOf("C") == "English (United States)")
 }

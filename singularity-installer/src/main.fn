@@ -130,6 +130,6 @@ fn main(args [String]) i32 {
     for argument in args { arguments.Append(text.Copy(argument)) }
     const mode = modeOf(arguments)
     shown.Edit(fn(&state shownWindow) void capture(mode) { state.mode = text.Copy(mode) })
-    sinty.RunApp<installerApp>(applicationId(), programName(), "Install " + SystemName(), true, args,
+    sinty.RunApp<installerApp>(applicationId(), programName(), i18n.Fill1(tr("Install %s"), SystemName()), true, args,
         fn(host sinty.AppHost) installerApp { installerApp { host = host } })
 }

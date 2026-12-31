@@ -1,0 +1,404 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: singularity-installer\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#, c-format
+msgid "%s (%s) will be erased"
+msgstr "%s (%s) verrà cancellato"
+
+#, c-format
+msgid "%s is ready"
+msgstr "%s è pronto"
+
+msgid "(none)"
+msgstr "(nessuno)"
+
+msgid "(not set)"
+msgstr "(non impostato)"
+
+msgid "A Sinty Key"
+msgstr "Una Sinty Key"
+
+msgid "A failed update boots the previous system."
+msgstr "Se un aggiornamento non riesce, si avvia il sistema precedente."
+
+msgid "A verified, read-only system image on the entire disk. Erases the disk."
+msgstr "Un’immagine di sistema verificata e in sola lettura sull’intero disco. Cancella il disco."
+
+msgid "Account"
+msgstr "Account"
+
+msgid "Add a Security Key"
+msgstr "Aggiungi una chiave di sicurezza"
+
+msgid "Appearance"
+msgstr "Aspetto"
+
+msgid "Applying region and keyboard"
+msgstr "Applicazione di regione e tastiera"
+
+msgid "Applying your settings"
+msgstr "Applicazione delle impostazioni"
+
+msgid "Automatic"
+msgstr "Automatico"
+
+msgid "Bring My Home"
+msgstr "Porta qui la mia home"
+
+msgid "Bring your home"
+msgstr "Porta qui la tua home"
+
+msgid "Check that the disk is connected and enabled in the firmware settings, then restart the installer."
+msgstr "Controlla che il disco sia collegato e attivo nelle impostazioni del firmware, poi riavvia l’installatore."
+
+#, c-format
+msgid "Checking every file… %s"
+msgstr "Controllo di ogni file… %s"
+
+msgid "Choose Picture"
+msgstr "Scegli immagine"
+
+msgid "Choose the drive for your Sinty Key"
+msgstr "Scegli l’unità per la tua Sinty Key"
+
+msgid "Choose your look"
+msgstr "Scegli l’aspetto"
+
+msgid "Close"
+msgstr "Chiudi"
+
+msgid "Computer name"
+msgstr "Nome del computer"
+
+msgid "Configuring the session"
+msgstr "Configurazione della sessione"
+
+msgid "Confirm PIN"
+msgstr "Conferma PIN"
+
+msgid "Confirm passphrase"
+msgstr "Conferma frase segreta"
+
+msgid "Confirm password"
+msgstr "Conferma password"
+
+msgid "Connect a USB drive, then choose A Sinty Key again on the first page."
+msgstr "Collega un’unità USB, poi scegli di nuovo Una Sinty Key nella prima pagina."
+
+msgid "Copying system files"
+msgstr "Copia dei file di sistema"
+
+msgid "Copying your home…"
+msgstr "Copia della tua home…"
+
+#, c-format
+msgid "Copying your home… %s"
+msgstr "Copia della tua home… %s"
+
+msgid "Couldn't add the security key."
+msgstr "Impossibile aggiungere la chiave di sicurezza."
+
+msgid "Create Sinty Key"
+msgstr "Crea la Sinty Key"
+
+#, c-format
+msgid "Create a Sinty Key with %s"
+msgstr "Crea una Sinty Key con %s"
+
+msgid "Create your account"
+msgstr "Crea il tuo account"
+
+msgid "Creating partitions"
+msgstr "Creazione delle partizioni"
+
+msgid "Creating your Sinty Key"
+msgstr "Creazione della Sinty Key"
+
+msgid "Creating your account"
+msgstr "Creazione dell’account"
+
+msgid "Dark"
+msgstr "Scuro"
+
+msgid "Demo mode: a simulation that changes nothing."
+msgstr "Modalità demo: una simulazione che non cambia niente."
+
+msgid "Disk"
+msgstr "Disco"
+
+msgid "Dual"
+msgstr "Doppia"
+
+msgid "Dual pairs a dark shell with light apps. Changeable later in Settings."
+msgstr "Doppia abbina una shell scura ad app chiare. Puoi cambiarla più avanti nelle Impostazioni."
+
+#, c-format
+msgid "Erases all data on %s."
+msgstr "Cancella tutti i dati su %s."
+
+msgid "Finish setup"
+msgstr "Termina la configurazione"
+
+msgid "Finishing up"
+msgstr "Ultimi passaggi"
+
+msgid "Full name"
+msgstr "Nome completo"
+
+msgid "Get started"
+msgstr "Inizia"
+
+msgid "Getting ready"
+msgstr "Preparazione"
+
+msgid "Grouped by language. Try it in the test field."
+msgstr "Raggruppati per lingua. Provane uno nel campo di prova."
+
+msgid "Home copied. The Key keeps its copy until you delete it in Settings."
+msgstr "Home copiata. La Key conserva la sua copia finché non la elimini nelle Impostazioni."
+
+msgid "Images"
+msgstr "Immagini"
+
+msgid "Insert the Sinty Key with your home and enter its PIN. Files and settings are copied here and verified."
+msgstr "Inserisci la Sinty Key con la tua home e il suo PIN. File e impostazioni vengono copiati qui e verificati."
+
+msgid "Insert the security key and touch it when it blinks, up to twice…"
+msgstr "Inserisci la chiave di sicurezza e toccala quando lampeggia, fino a due volte…"
+
+msgid "Insert the security key and try again."
+msgstr "Inserisci la chiave di sicurezza e riprova."
+
+msgid "Insert your Sinty Key and try again."
+msgstr "Inserisci la Sinty Key e riprova."
+
+#, c-format
+msgid "Install %s"
+msgstr "Installa %s"
+
+msgid "Install Sinty OS"
+msgstr "Installa Sinty OS"
+
+msgid "Install on"
+msgstr "Installa su"
+
+msgid "Install on this computer or on a Sinty Key."
+msgstr "Installa su questo computer o su una Sinty Key."
+
+msgid "Installation failed"
+msgstr "Installazione non riuscita"
+
+#, c-format
+msgid "Installing %s"
+msgstr "Installazione di %s"
+
+msgid "Installing the bootloader"
+msgstr "Installazione del bootloader"
+
+msgid "Keyboard"
+msgstr "Tastiera"
+
+msgid "Keyboard layout"
+msgstr "Layout di tastiera"
+
+msgid "Language"
+msgstr "Lingua"
+
+msgid "Language, keyboard, account and appearance."
+msgstr "Lingua, tastiera, account e aspetto."
+
+msgid "Light"
+msgstr "Chiaro"
+
+msgid "Login"
+msgstr "Accesso"
+
+msgid "Looking for your Sinty Key…"
+msgstr "Ricerca della Sinty Key…"
+
+msgid "Next"
+msgstr "Successivo"
+
+msgid "No TPM 2.0 on this device: use a passphrase of at least 12 characters."
+msgstr "Questo dispositivo non ha un TPM 2.0: usa una frase segreta di almeno 12 caratteri."
+
+msgid "No TPM 2.0: you sign in with this passphrase (12+ characters)."
+msgstr "Senza TPM 2.0 accedi con questa frase segreta (almeno 12 caratteri)."
+
+msgid "No USB drive found"
+msgstr "Nessuna unità USB trovata"
+
+msgid "No disk found"
+msgstr "Nessun disco trovato"
+
+msgid "No disk selected"
+msgstr "Nessun disco selezionato"
+
+msgid "Opening the Key…"
+msgstr "Apertura della Key…"
+
+msgid "PIN"
+msgstr "PIN"
+
+msgid "PIN of the Key"
+msgstr "PIN della Key"
+
+msgid "PIN required"
+msgstr "PIN richiesto"
+
+msgid "Passphrase"
+msgstr "Frase segreta"
+
+msgid "Passphrase (12+ characters)"
+msgstr "Frase segreta (almeno 12 caratteri)"
+
+msgid "Passphrase required"
+msgstr "Frase segreta richiesta"
+
+msgid "Password"
+msgstr "Password"
+
+msgid "Password required"
+msgstr "Password richiesta"
+
+msgid "Picture"
+msgstr "Immagine"
+
+msgid "Preparing the disk"
+msgstr "Preparazione del disco"
+
+msgid "Require my PIN to log in"
+msgstr "Chiedi il PIN per accedere"
+
+msgid "Require my passphrase to log in"
+msgstr "Chiedi la frase segreta per accedere"
+
+msgid "Require my password to log in"
+msgstr "Chiedi la password per accedere"
+
+msgid "Restart and remove the install media."
+msgstr "Riavvia e rimuovi il supporto di installazione."
+
+msgid "Restart now"
+msgstr "Riavvia ora"
+
+msgid "Review"
+msgstr "Riepilogo"
+
+msgid "Security key"
+msgstr "Chiave di sicurezza"
+
+msgid "Security key PIN, if it has one"
+msgstr "PIN della chiave di sicurezza, se ne ha uno"
+
+msgid "Security key added."
+msgstr "Chiave di sicurezza aggiunta."
+
+msgid "Security key not touched in time."
+msgstr "Chiave di sicurezza non toccata in tempo."
+
+#, c-format
+msgid "Set up %s"
+msgstr "Configura %s"
+
+msgid "Setup failed"
+msgstr "Configurazione non riuscita"
+
+msgid "Sinty Key"
+msgstr "Sinty Key"
+
+#, c-format
+msgid "Start using %s"
+msgstr "Inizia a usare %s"
+
+msgid "System"
+msgstr "Sistema"
+
+msgid "Test area"
+msgstr "Campo di prova"
+
+msgid "The Key holds the system and your encrypted files, and starts any computer with your PIN. Erases the drive."
+msgstr "La Key contiene il sistema e i tuoi file cifrati, e avvia qualsiasi computer con il tuo PIN. Cancella l’unità."
+
+msgid "The PINs do not match."
+msgstr "I PIN non coincidono."
+
+msgid "The passphrases do not match."
+msgstr "Le frasi segrete non coincidono."
+
+msgid "The passwords do not match."
+msgstr "Le password non corrispondono."
+
+msgid "The security key PIN is blocked."
+msgstr "Il PIN della chiave di sicurezza è bloccato."
+
+msgid "The system image is read-only and verified at every boot."
+msgstr "L’immagine di sistema è in sola lettura e viene verificata a ogni avvio."
+
+msgid "This computer"
+msgstr "Questo computer"
+
+msgid "This security key does not support the hmac-secret extension."
+msgstr "Questa chiave di sicurezza non supporta l'estensione hmac-secret."
+
+msgid "This security key has a PIN. Enter it too."
+msgstr "Questa chiave di sicurezza ha un PIN. Inserisci anche quello."
+
+msgid "This security key is already registered."
+msgstr "Questa chiave di sicurezza è già registrata."
+
+msgid "Time Zone"
+msgstr "Fuso orario"
+
+msgid "User"
+msgstr "Utente"
+
+msgid "Username"
+msgstr "Nome utente"
+
+msgid "Welcome"
+msgstr "Benvenuto"
+
+#, c-format
+msgid "Welcome to %s"
+msgstr "Benvenuto in %s"
+
+msgid "Where to install"
+msgstr "Dove installare"
+
+msgid "With a FIDO2 security key, signing in requires a touch on the key and your PIN. Add a spare later in Settings."
+msgstr "Con una chiave di sicurezza FIDO2, per accedere servono un tocco sulla chiave e il PIN. Aggiungine una di riserva più avanti nelle Impostazioni."
+
+msgid "With a FIDO2 security key, signing in requires a touch on the key and your passphrase. Add a spare later in Settings."
+msgstr "Con una chiave di sicurezza FIDO2, per accedere servono un tocco sulla chiave e la frase segreta. Aggiungine una di riserva più avanti nelle Impostazioni."
+
+msgid "With a FIDO2 security key, signing in requires a touch on the key and your password. Add a spare later in Settings."
+msgstr "Con una chiave di sicurezza FIDO2, per accedere servono un tocco sulla chiave e la password. Aggiungine una di riserva più avanti nelle Impostazioni."
+
+msgid "Write it down. It is the only way to your data without your PIN."
+msgstr "Scrivila. È l’unico modo per arrivare ai tuoi dati senza il PIN."
+
+msgid "Write it down. It is the only way to your data without your passphrase."
+msgstr "Scrivila. È l’unico modo per arrivare ai tuoi dati senza la frase segreta."
+
+msgid "Write it down. It is the only way to your data without your password."
+msgstr "Scrivila. È l’unico modo per arrivare ai tuoi dati senza la password."
+
+msgid "Wrong security key PIN."
+msgstr "PIN della chiave di sicurezza errato."
+
+msgid "You're all set"
+msgstr "Tutto pronto"
+
+#, c-format
+msgid "You're all set, %s"
+msgstr "Tutto pronto, %s"
+
+msgid "Your recovery key"
+msgstr "La tua chiave di recupero"

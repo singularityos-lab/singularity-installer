@@ -1,6 +1,7 @@
 package main
 
 import sinty
+import sinty.i18n
 import sit.gio as gio
 import std.format
 import std.text
@@ -8,7 +9,7 @@ import texts
 
 /// Lists the languages the wizard offers.
 fn Languages() texts.List {
-    listOf(["English (United States)", "Italiano", "Espanol", "Francais", "Deutsch", "Portugues (Brasil)"])
+    listOf(["English (United States)", "Italiano", "Español", "Français", "Deutsch", "Português (Brasil)"])
 }
 
 fn listOf(values [String]) texts.List {
@@ -17,30 +18,50 @@ fn listOf(values [String]) texts.List {
     list
 }
 
+/// Returns the offered language that the program runs in, English when it is another one.
+fn currentLanguage() String {
+    const locale = i18n.CurrentLocale(.Messages) else { "" }
+    languageOf(locale)
+}
+
+fn languageOf(locale String) String {
+    const offered = Languages()
+    if text.ByteLen(locale) < 2 return offered.At(0)
+    const code = texts.Slice(locale, 0, 2)
+    var index = 0
+    while index < offered.Len() {
+        if text.StartsWith(localeFor(offered.At(index)), code) return offered.At(index)
+        index += 1
+    }
+    offered.At(0)
+}
+
+fn tr(message String) String { i18n.TrIn("singularity-installer", message) }
+
 fn localeFor(language String) String {
     if text.StartsWith(language, "Italiano") return "it_IT.UTF-8"
-    if text.StartsWith(language, "Espanol") return "es_ES.UTF-8"
-    if text.StartsWith(language, "Francais") return "fr_FR.UTF-8"
+    if text.StartsWith(language, "Español") return "es_ES.UTF-8"
+    if text.StartsWith(language, "Français") return "fr_FR.UTF-8"
     if text.StartsWith(language, "Deutsch") return "de_DE.UTF-8"
-    if text.StartsWith(language, "Portugues") return "pt_BR.UTF-8"
+    if text.StartsWith(language, "Português") return "pt_BR.UTF-8"
     "en_US.UTF-8"
 }
 
 fn layoutFor(language String) String {
     if text.StartsWith(language, "Italiano") return "it"
-    if text.StartsWith(language, "Espanol") return "es"
-    if text.StartsWith(language, "Francais") return "fr"
+    if text.StartsWith(language, "Español") return "es"
+    if text.StartsWith(language, "Français") return "fr"
     if text.StartsWith(language, "Deutsch") return "de"
-    if text.StartsWith(language, "Portugues") return "br"
+    if text.StartsWith(language, "Português") return "br"
     "us"
 }
 
 fn usualTimezone(language String) String {
     if text.StartsWith(language, "Italiano") return "Europe/Rome"
-    if text.StartsWith(language, "Espanol") return "Europe/Madrid"
-    if text.StartsWith(language, "Francais") return "Europe/Paris"
+    if text.StartsWith(language, "Español") return "Europe/Madrid"
+    if text.StartsWith(language, "Français") return "Europe/Paris"
     if text.StartsWith(language, "Deutsch") return "Europe/Berlin"
-    if text.StartsWith(language, "Portugues") return "America/Sao_Paulo"
+    if text.StartsWith(language, "Português") return "America/Sao_Paulo"
     if text.StartsWith(language, "English") return "America/New_York"
     "UTC"
 }
@@ -111,27 +132,27 @@ fn percentText(fraction f64) String {
 /// Names what goes on at a point of the work.
 fn stageName(firstBoot bool, progress f64) String {
     if firstBoot {
-        if progress < 0.30 return "Creating your account"
-        if progress < 0.65 return "Applying region and keyboard"
-        if progress < 0.90 return "Configuring the session"
-        return "Finishing up"
+        if progress < 0.30 return tr("Creating your account")
+        if progress < 0.65 return tr("Applying region and keyboard")
+        if progress < 0.90 return tr("Configuring the session")
+        return tr("Finishing up")
     }
-    if progress < 0.12 return "Preparing the disk"
-    if progress < 0.30 return "Creating partitions"
-    if progress < 0.62 return "Copying system files"
-    if progress < 0.80 return "Installing the bootloader"
-    if progress < 0.94 return "Applying your settings"
-    "Finishing up"
+    if progress < 0.12 return tr("Preparing the disk")
+    if progress < 0.30 return tr("Creating partitions")
+    if progress < 0.62 return tr("Copying system files")
+    if progress < 0.80 return tr("Installing the bootloader")
+    if progress < 0.94 return tr("Applying your settings")
+    tr("Finishing up")
 }
 
 /// Explains why a security key was not added from what sintykey printed.
 fn securityKeyMessage(output String) String {
-    if text.Contains(output, "security-key-absent") return "Insert the security key and try again."
-    if text.Contains(output, "security-key-untouched") return "Security key not touched in time."
-    if text.Contains(output, "security-key-pin-required") return "This security key has a PIN. Enter it too."
-    if text.Contains(output, "security-key-pin-invalid") return "Wrong security key PIN."
-    if text.Contains(output, "security-key-pin-blocked") return "The security key PIN is blocked."
-    if text.Contains(output, "security-key-unsupported") return "This security key does not support the hmac-secret extension."
-    if text.Contains(output, "security-key-exists") return "This security key is already registered."
-    "Couldn't add the security key."
+    if text.Contains(output, "security-key-absent") return tr("Insert the security key and try again.")
+    if text.Contains(output, "security-key-untouched") return tr("Security key not touched in time.")
+    if text.Contains(output, "security-key-pin-required") return tr("This security key has a PIN. Enter it too.")
+    if text.Contains(output, "security-key-pin-invalid") return tr("Wrong security key PIN.")
+    if text.Contains(output, "security-key-pin-blocked") return tr("The security key PIN is blocked.")
+    if text.Contains(output, "security-key-unsupported") return tr("This security key does not support the hmac-secret extension.")
+    if text.Contains(output, "security-key-exists") return tr("This security key is already registered.")
+    tr("Couldn't add the security key.")
 }
